@@ -1,7 +1,11 @@
-# MotionLyn (App) · v0.5.3 beta
+# MotionLyn (App) · v0.5.4 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.4
+- Hitbox foto/video mengikuti visualnya (hasil impor AM, template, dan proyek lama), jadi efek ubin tidak bolong karena area terpotong.
+- versionName `0.5.4 beta`, versionCode `504`.
 
 ## Yang baru di v0.5.3
 - **Color & Fill** untuk foto/video: Kosong, Warna, Gradasi, Media.

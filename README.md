@@ -1,7 +1,13 @@
-# MotionLyn (App) · v0.5.1 beta
+# MotionLyn (App) · v0.5.2 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.2
+- **Celah: Mati/Hidup** per layer visual (bawaan **Mati**). Tombolnya di samping ikon gerigi (daftar semua layer) dan di bar atas saat layer dipilih.
+  Mati = tepi layer tetap penuh saat kena efek gelombang/distorsi, guncang, atau blur. Hidup = seperti versi lama.
+- Teks, bentuk tanpa isi, dan layer yang diputar 3D tidak berubah oleh opsi ini.
+- versionName `0.5.2 beta`, versionCode `502`.
 
 ## Yang baru di v0.5.1
 - **Folder simpan APK: `Download/MotionLynApp`** (versi web: `Download/MotionLynWeb`).

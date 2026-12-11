@@ -1,7 +1,12 @@
-# MotionLyn (App) · v0.5.10 beta
+# MotionLyn (App) · v0.5.11 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.11
+- **Edit Bentuk**: Lebar dan Tinggi bisa di-keyframe dan diberi kurva.
+- Impor AM (XML / link): keyframe ukuran beserta kurvanya ikut terbaca.
+- versionName `0.5.11 beta`, versionCode `511`.
 
 ## Yang baru di v0.5.10
 - Impor AM: blending `exclude` kini menjadi **Mask: potong** (sebelumnya salah jadi Exclusion), `include` menjadi **Mask: tampil di dalam**.

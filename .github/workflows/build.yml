@@ -23,6 +23,13 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Kompilasi engine Rust
+        continue-on-error: true
+        run: |
+          rustup target add wasm32-unknown-unknown
+          rustc --edition 2021 --target wasm32-unknown-unknown -O -C panic=abort -C strip=symbols --crate-type=cdylib rust/engine.rs -o engine.wasm
+          echo "ML.RUST_B64 = '$(base64 -w0 engine.wasm)';" > js/32-rust-wasm.js
+
       - name: Salin file web ke assets
         run: |
           A=android/app/src/main/assets
@@ -35,17 +42,17 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Ganti nama APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotionLyn-0.5.6-beta.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotionLyn-0.5.7-beta.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: MotionLyn-APK
-          path: MotionLyn-0.5.6-beta.apk
+          path: MotionLyn-0.5.7-beta.apk
 
       - name: Publikasikan ke Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.6-beta
-          name: MotionLyn 0.5.6 beta
+          tag_name: v0.5.7-beta
+          name: MotionLyn 0.5.7 beta
           prerelease: true
-          files: MotionLyn-0.5.6-beta.apk
+          files: MotionLyn-0.5.7-beta.apk

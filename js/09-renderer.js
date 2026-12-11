@@ -50,6 +50,9 @@ ML.textCanvas = function (L) {
 const GAP_JS = new Set(['oscillate', 'swing', 'swingv2', 'wave', 'wavev2', 'squeeze', 'randdisp', 'randdispv2', 'spin', 'lensblur']);
 const GAP_XML = /^(bend|circularripple\d?|displacemap(\d|-radial)?|fractalwarp\d?|glass\d?|omino-glass|gradientdisplace|pinchbulge(\d|inside)?|pixelate\d?|squeeze|stretchsegment|swirl\d?|turbulentdisplace\d?|wavewarp\d?|(box|fastbox|gaussian|lens|motion|spin|vortex|zoom|warp)blur\d?|dblur|chromatic-(vortex|zoom)blur|shake\d?|shake-parts|jitter|randomdisplace|perlindisplace|oscillate\d?|swing\d?|pulsate\d?|spin)$/;
 ML.gapFx = type => { const d = ML.FXDEF[type]; return !!d && (d.xml ? GAP_XML.test(d.stem || '') : GAP_JS.has(type)); };
+/** efek yang menyebarkan gambar ke luar kotak layer (ubin, ulang, cermin, transform): hasilnya tidak boleh dipotong lagi */
+const spreads = type => { const d = ML.FXDEF[type]; return !!d && /^(tiles\d?|tile|hextile|repeat.*|shapefield|kaleido.*|mirror.*|transform\d?|offset\d?)$/.test(d.xml ? d.stem || '' : type); };
+const screenFp = (W, H) => ({ A: [1, 0, 0, 1], T: [W / 2, H / 2], Z: [W, H] });
 /** layer punya visual (tombol Celah ditampilkan) */
 ML.hasVisual = L => !!L && L.type !== 'audio' && !L.k3;
 /** layer punya sisi yang bisa diisi; teks, bentuk outline, dan model 3D tanpa latar tidak punya */
@@ -130,7 +133,7 @@ ML.Renderer = class {
   vals(e, lt) { const o = {}; for (const k in e.p) o[k] = ML.evalAnim(e.p[k], lt); return o; }
 
   /** celah mati: efek dijalankan dengan pengambilan piksel yang memantul di tepi layer, lalu hasilnya dipotong sesuai bentuk asli layer */
-  gapRender(target, proj, L, tt, s, chain, last, moved) {
+  gapRender(target, proj, L, tt, s, chain, last, moved, sp) {
     const W = target.width, H = target.height, lt = tt - L.start;
     const adj = ML.fxAdj; ML.fxAdj = null;
     let base, bg; try { bg = this.fxGeo(L, tt, s); base = ML.geom(L, tt); } finally { ML.fxAdj = adj; }
@@ -157,7 +160,8 @@ ML.Renderer = class {
     if (shape && L.shape.strokeW > 0) { m.lineWidth = L.shape.strokeW; m.strokeStyle = L.shape.strokeColor; m.lineJoin = 'round'; m.stroke(shape); }
     const tail = chain.slice(last + 1);
     if (!tail.length) return mc;
-    return this.fx.run(mc, target, tail.map(e => ({ type: e.type, vals: this.vals(e, lt) })), lt, this.fxGeo(L, tt, s));
+    const tg = this.fxGeo(L, tt, s); if (sp >= 0) tg.fp = screenFp(W, H);
+    return this.fx.run(mc, target, tail.map((e, j) => ({ type: e.type, vals: this.vals(e, lt), gap: sp >= 0 && last + 1 + j > sp && ML.gapFx(e.type) })), lt, tg);
   }
 
   layer(target, ctx, proj, L, t, s) {
@@ -174,14 +178,15 @@ ML.Renderer = class {
       ML.fxAdj = adj; ML.fxCtx = { L, proj, tt };
       try {
         out.globalAlpha = alpha * (adj ? adj.alpha : 1); out.globalCompositeOperation = mode;
-        let last = -1, moved = false, g3 = null;
+        let last = -1, moved = false, g3 = null, sp = -1;
         if (this.fx.ok && !L.gap && !L.k3 && boxed(L)) {
-          chain.forEach((e, i) => { if (ML.gapFx(e.type)) last = i; });
-          moved = propFx.some(e => ML.gapFx(e.type));
+          sp = chain.findIndex(e => spreads(e.type)); // sesudah ubin dkk., batas celah = tepi layar
+          chain.forEach((e, i) => { if ((sp < 0 || i < sp) && ML.gapFx(e.type)) last = i; });
+          moved = sp < 0 && propFx.some(e => ML.gapFx(e.type));
           if (last >= 0 || moved) g3 = ML.geom(L, tt);
         }
         if (g3 && !g3.rx3 && !g3.ry3) {
-          const res = this.gapRender(target, proj, L, tt, s, chain, last, moved);
+          const res = this.gapRender(target, proj, L, tt, s, chain, last, moved, sp);
           if (L.shadow && L.shadow.on) shadowOf(out, L.shadow, s);
           out.drawImage(res, 0, 0);
           out.shadowColor = 'transparent'; out.shadowBlur = out.shadowOffsetX = out.shadowOffsetY = 0;
@@ -191,8 +196,9 @@ ML.Renderer = class {
           const lc = this.lc.getContext('2d');
           lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, W, H);
           this.content(lc, proj, L, ltt, s);
-          const passes = chain.map(e => ({ type: e.type, vals: this.vals(e, ltt) }));
+          const passes = chain.map((e, i) => ({ type: e.type, vals: this.vals(e, ltt), gap: sp >= 0 && i > sp && ML.gapFx(e.type) }));
           const geo = this.fxGeo(L, tt, s), d0 = ML.FXDEF[chain[0].type];
+          if (sp >= 0) geo.fp = screenFp(W, H);
           if (d0.layerSpace && !L.k3) this.layerSpaceSrc(proj, L, ltt, s, passes[0].vals, geo);
           out.drawImage(this.fx.run(this.lc, target, passes, ltt, geo), 0, 0);
         }

@@ -1,7 +1,11 @@
-# MotionLyn (App) · v0.5.8 beta
+# MotionLyn (App) · v0.5.9 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.9
+- Animasi tombol, tab, menu, sheet, dan panel; umpan balik sentuh langsung terlihat.
+- versionName `0.5.9 beta`, versionCode `509`.
 
 ## Yang baru di v0.5.8
 - Mode Rust kini juga menghitung kurva animasi keyframe (easing, bezier, gerakan mulus).

@@ -61,6 +61,26 @@ const shadowOf = (ctx, sd, s) => {
   ctx.shadowBlur = sd.b * s; ctx.shadowOffsetX = sd.x * s; ctx.shadowOffsetY = sd.y * s;
 };
 
+/* v0.5.3: foto/video beda ukuran di dalam kotak layer (isi / sesuaikan / regangkan) + isi warna / gradasi / kosong */
+const placeMedia = (ctx, L, src, iw, ih) => {
+  const W = L.bw, H = L.bh, m = L.mfit;
+  if (!m || m === 'stretch' || !iw || !ih) { ctx.drawImage(src, -W / 2, -H / 2, W, H); return; }
+  const k = (m === 'fit' ? Math.min : Math.max)(Math.abs(W) / iw, Math.abs(H) / ih);
+  if (m === 'fit') ctx.drawImage(src, -iw * k / 2, -ih * k / 2, iw * k, ih * k);
+  else { const sw = Math.abs(W) / k, sh = Math.abs(H) / k; ctx.drawImage(src, (iw - sw) / 2, (ih - sh) / 2, sw, sh, -W / 2, -H / 2, W, H); }
+};
+const paintBox = (ctx, L) => {
+  const q = L.paint; if (q.type === 'none') return;
+  const [w, h] = L.frame ? [L.frame.w, L.frame.h] : [L.bw, L.bh];
+  let f = q.color || '#ffffff';
+  if (q.type === 'grad') {
+    f = q.kind === 'radial' ? ctx.createRadialGradient(0, 0, 0, 0, 0, Math.hypot(w, h) / 2)
+      : q.kind === 'sweep' && ctx.createConicGradient ? ctx.createConicGradient(0, 0, 0) : ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    f.addColorStop(0, q.c1 || '#000000'); f.addColorStop(1, q.c2 || '#ffffff');
+  }
+  ctx.fillStyle = f; ctx.fillRect(-w / 2, -h / 2, w, h);
+};
+
 ML.Renderer = class {
   constructor(fx) { this.fx = fx || new ML.FX(); this.ownFx = !fx; this.lc = mkCv(); this.ac = mkCv(); this.maxSamples = 6; }
   dispose() { if (this.ownFx) this.fx.dispose(); if (this.sr) this.sr.dispose(); }
@@ -260,10 +280,11 @@ ML.Renderer = class {
     if (sd && sd.on) shadowOf(ctx, sd, s);
     const draw = () => {
     if (L.ph3) { const c = ML.photo3dCanvas(L, lt); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
-    else if (L.type === 'image') { const im = ML.media.image(L); if (im) { if (L.frame) { ctx.beginPath(); ctx.rect(-L.frame.w / 2, -L.frame.h / 2, L.frame.w, L.frame.h); ctx.clip(); } ctx.drawImage(im, -L.bw / 2, -L.bh / 2, L.bw, L.bh); } }
+    else if (L.paint && (L.type === 'image' || L.type === 'video')) paintBox(ctx, L);
+    else if (L.type === 'image') { const im = ML.media.image(L); if (im) { if (L.frame) { ctx.beginPath(); ctx.rect(-L.frame.w / 2, -L.frame.h / 2, L.frame.w, L.frame.h); ctx.clip(); } placeMedia(ctx, L, im, im.naturalWidth || im.width, im.naturalHeight || im.height); } }
     else if (L.type === 'video') {
       const v = ML.media.el(L);
-      if (v && v.readyState >= 2 && v.videoWidth) { if (L.frame) { ctx.beginPath(); ctx.rect(-L.frame.w / 2, -L.frame.h / 2, L.frame.w, L.frame.h); ctx.clip(); } ctx.drawImage(v, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
+      if (v && v.readyState >= 2 && v.videoWidth) { if (L.frame) { ctx.beginPath(); ctx.rect(-L.frame.w / 2, -L.frame.h / 2, L.frame.w, L.frame.h); ctx.clip(); } placeMedia(ctx, L, v, v.videoWidth, v.videoHeight); }
     } else if (L.type === 'text') { const c = ML.textCanvas(L); ctx.drawImage(c, -c.width / 2, -c.height / 2); }
     else if (L.type === 'group') { const c = this.groupCanvas(proj, L, lt + L.start, s, g); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
     else if (L.glb) { const c = ML.glbCanvas(L, lt); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }

@@ -310,7 +310,22 @@ ML.Panels = function (E) {
     },
     color(L) {
       frame(L, null, main => {
-        if (L.type === 'shape') {
+        if (L.type === 'image' || L.type === 'video') {
+          const q = L.paint, type = q ? q.type : 'media', again = () => setTimeout(rebuild);
+          main.append(toggleChips([['none', 'Kosong'], ['color', 'Warna'], ['grad', 'Gradasi'], ['media', 'Media']], () => type, v => {
+            if (v === 'media') delete L.paint; else L.paint = Object.assign({ color: '#ffffff', c1: '#000000', c2: '#ffffff', kind: 'linear' }, L.paint, { type: v });
+            again();
+          }));
+          if (type === 'color') main.append(inlineColor(() => L.paint.color, c => { L.paint.color = c; }));
+          else if (type === 'grad') main.append(toggleChips([['linear', 'Linear'], ['radial', 'Radial'], ['sweep', 'Putar']], () => L.paint.kind, v => { L.paint.kind = v; }),
+            sec('Warna awal'), inlineColor(() => L.paint.c1, c => { L.paint.c1 = c; }), sec('Warna akhir'), inlineColor(() => L.paint.c2, c => { L.paint.c2 = c; }));
+          else if (type === 'media') {
+            const it = ML.media.items.get(L.mediaId);
+            main.append(h('div', { class: 'minfo' }, h('b', { text: it ? it.name : '(media tidak ditemukan)' })),
+              h('div', { class: 'btn-row left' }, h('button', { class: 'btn soft', html: I('import') + '<span>Dari perangkat</span>', onclick: () => replaceFromDevice(L) }), h('button', { class: 'btn soft', html: I('film') + '<span>Dari media proyek</span>', onclick: () => replaceFromProject(L) })),
+              toggleChips([['fill', 'Isi'], ['fit', 'Sesuaikan'], ['stretch', 'Regangkan']], () => L.mfit || (L.fit === 'stretch' ? 'stretch' : 'fill'), v => { L.mfit = v; }));
+          }
+        } else if (L.type === 'shape') {
           const s = L.shape;
           main.append(sec('Warna isi'), inlineColor(() => s.fill, c => { s.fill = c; s.noFill = false; }),
             toggleChips([[false, 'Berisi'], [true, 'Tanpa isi (outline)']], () => !!s.noFill, v => { s.noFill = v; if (v && s.strokeW < 4) s.strokeW = 6; if (v) s.strokeColor = s.strokeColor || s.fill; }));
@@ -321,7 +336,7 @@ ML.Panels = function (E) {
           const fromProject = () => { const its = [...ML.media.items.values()].filter(q => q.kind === 'image'); ML.sheet('Foto di proyek ini', (body, close) => { if (!its.length) { body.append(h('p', { class: 'empty', text: 'Belum ada foto di proyek ini. Pilih dari perangkat.' })); return; } const grid = h('div', { class: 'mgrid' }); its.forEach(q => { const th = h('div', { class: 'mth' }); th.style.backgroundImage = 'url(' + q.url + ')'; grid.append(h('button', { class: 'mitem', onclick: () => { close(); setFm(q); } }, th, h('span', { text: q.name }))); }); body.append(grid); }); };
           main.append(sec('Isi dengan foto'), h('div', { class: 'minfo' }, h('b', { text: fm ? (fit ? fit.name : '(foto hilang)') : 'Belum ada foto: bentuk berisi warna' }), h('small', { text: 'Bentuk tidak berubah, foto dipotong mengikuti bentuk' })),
             h('div', { class: 'btn-row left' }, h('button', { class: 'btn soft', html: I('import') + '<span>Dari perangkat</span>', onclick: fromDevice }), h('button', { class: 'btn soft', html: I('film') + '<span>Dari media proyek</span>', onclick: fromProject })),
-            fm ? toggleChips([['fill', 'Isi (potong)'], ['fit', 'Pas'], ['stretch', 'Regangkan']], () => s.fillMedia.mode || 'fill', v => { s.fillMedia.mode = v; }) : null,
+            fm ? toggleChips([['fill', 'Isi'], ['fit', 'Sesuaikan'], ['stretch', 'Regangkan']], () => s.fillMedia.mode || 'fill', v => { s.fillMedia.mode = v; }) : null,
             fm ? h('button', { class: 'btn soft', text: 'Hapus foto (kembali ke warna)', onclick: () => { E.cp(); delete s.fillMedia; E.changed(true); if (ST.panel) rebuild(); } }) : null);
         } else if (L.type === 'text') {
           const t = L.text;
@@ -424,7 +439,7 @@ ML.Panels = function (E) {
   function fitNow(L, mode) {
     if (!E.guard(L)) return;
     const it = ML.media.items.get(L.mediaId);
-    E.cp(); ML.fitLayer(proj, L, mode, it && it.w, it && it.h); ST.fitMode = mode;
+    E.cp(); delete L.mfit; ML.fitLayer(proj, L, mode, it && it.w, it && it.h); ST.fitMode = mode;
     E.changed(true); if (ST.panel) rebuild();
     ML.toast({ fit: 'Disesuaikan dengan area komposisi', fill: 'Mengisi area komposisi', stretch: 'Diregangkan ke area komposisi' }[mode]);
   }
@@ -440,7 +455,10 @@ ML.Panels = function (E) {
     if (!old || L.name === stem(old.name)) L.name = stem(it.name);
     L.mediaId = it.id; L.type = it.kind; L.trimIn = 0; L.srcDur = it.dur || 0;
     if (it.kind !== 'image') L.dur = wasTimed ? Math.max(0.1, Math.min(L.dur, it.dur)) : Math.max(0.1, it.dur);
-    if (L.type !== 'audio') ML.fitLayer(proj, L, ST.fitMode || 'fit', it.w, it.h, true);
+    if (L.type !== 'audio') { // kotak layer tetap; media baru mengikuti pilihan di Color & Fill (bawaan: Isi)
+      if (L.frame) { L.bw = L.frame.w; L.bh = L.frame.h; delete L.frame; }
+      L.mfit = L.mfit || 'fill'; delete L.paint;
+    }
     P.syncMedia(false); E.changed(true); E.renderBar(); if (ST.panel) rebuild();
     ML.toast('Media diganti'); return true;
   }
@@ -675,8 +693,8 @@ ML.Panels = function (E) {
       host.append(h('div', { class: 'trow r4' }, tt('volume', 'Volume', () => openPanel('volume')), tt('swap', 'Ganti Media', () => openPanel('media')), tt('mic', 'Ubah Suara', () => E.voiceFemale(L)), tt('info', 'Info Media', () => mediaInfo(L))));
       return;
     }
-    const styled = L.type === 'shape' || L.type === 'text';
-    host.append(h('div', { class: 'trow r3' }, tt('fill', 'Color & Fill', () => openPanel('color'), styled ? null : 'Warna isi hanya untuk bentuk dan teks'),
+    const styled = L.type === 'shape' || L.type === 'text' || ((L.type === 'image' || L.type === 'video') && !L.ph3 && !L.glb);
+    host.append(h('div', { class: 'trow r3' }, tt('fill', 'Color & Fill', () => openPanel('color'), styled ? null : 'Color & Fill tidak tersedia untuk layer ini'),
       tt('border', 'Border & Bayangan', () => openPanel('border')), tt('layers', 'Blending & Opacity', () => openPanel('blend'))),
     h('div', { class: 'trow r4' }, tt('move', 'Move & Transform', () => openPanel('xform')),
       L.type === 'shape' ? tt('shape', 'Edit Bentuk', () => openPanel('edit')) : L.type === 'text' ? tt('text', 'Edit Teks', () => openPanel('edit')) : tt('swap', 'Ganti Media', () => openPanel('media')),

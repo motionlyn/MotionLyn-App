@@ -94,7 +94,15 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec2 vUV; uniform sampler2D u_tex; uniform sampler2D u_bg; uniform vec2 u_res; uniform float u_time; uniform vec4 u_A; uniform vec2 u_T; uniform vec2 u_Lz;
-vec4 S(vec2 uv){ if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec4(0.); return texture2D(u_tex,uv); }
+uniform float u_mlgap; uniform vec4 u_mlGA; uniform vec2 u_mlGT; uniform vec2 u_mlGZ;
+vec2 ml_mir(vec2 x){ return 1.-abs(mod(x,2.)-1.); }
+vec2 ml_gap(vec2 v){ vec2 p=v*u_res-u_mlGT; float det=u_mlGA.x*u_mlGA.w-u_mlGA.z*u_mlGA.y; if(abs(det)<1e-6) return v;
+  vec2 l=vec2(u_mlGA.w*p.x-u_mlGA.z*p.y,-u_mlGA.y*p.x+u_mlGA.x*p.y)/det;
+  vec2 e=min(vec2(.5),1./max(vec2(length(u_mlGA.xy)*u_mlGZ.x,length(u_mlGA.zw)*u_mlGZ.y),vec2(1.)));
+  l=(clamp(ml_mir(l/u_mlGZ+.5),e,1.-e)-.5)*u_mlGZ;
+  vec2 q=(vec2(u_mlGA.x*l.x+u_mlGA.z*l.y,u_mlGA.y*l.x+u_mlGA.w*l.y)+u_mlGT)/u_res, h=.5/u_res;
+  return clamp(ml_mir(q),h,1.-h); }
+vec4 S(vec2 uv){ if(u_mlgap>.5) return texture2D(u_tex,ml_gap(uv)); if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec4(0.); return texture2D(u_tex,uv); }
 `;
 
 const IDENT4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
@@ -178,7 +186,7 @@ ML.FX = class {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error(key, gl.getProgramInfoLog(p)); return (this.progs[key] = null); }
     const loc = {}, ex = ['u_pass', 'u_orient', 'u_V', 'u_ls'];
     (d.bufs || []).forEach(b => ex.push('u_b_' + b.id, 'u_bs_' + b.id)); (d.imgs || []).forEach(b => ex.push('u_i_' + b.id, 'u_is_' + b.id));
-    ['u_tex', 'u_bg', 'u_res', 'u_time', 'u_flip', 'u_A', 'u_T', 'u_Lz'].concat(ex, d.params.map(q => 'u_' + q.k)).forEach(n => loc[n] = gl.getUniformLocation(p, n));
+    ['u_tex', 'u_bg', 'u_res', 'u_time', 'u_flip', 'u_A', 'u_T', 'u_Lz', 'u_mlgap', 'u_mlGA', 'u_mlGT', 'u_mlGZ'].concat(ex, d.params.map(q => 'u_' + q.k)).forEach(n => loc[n] = gl.getUniformLocation(p, n));
     return (this.progs[key] = { p, loc });
   }
   /** tekstur antara untuk iterasi / tahap bertingkat; dipakai per kedalaman rekursi sub-efek */
@@ -241,6 +249,8 @@ ML.FX = class {
       gl.uniform2f(pr.loc.u_res, w, h); gl.uniform1f(pr.loc.u_time, time); gl.uniform1f(pr.loc.u_flip, B ? -1 : out.flip);
       const G = geo || { A: [1, 0, 0, 1], T: [w / 2, h / 2], Z: [w, h] };
       gl.uniform4f(pr.loc.u_A, G.A[0], G.A[1], G.A[2], G.A[3]); gl.uniform2f(pr.loc.u_T, G.T[0], G.T[1]); gl.uniform2f(pr.loc.u_Lz, G.Z[0], G.Z[1]);
+      const F = G.gap; gl.uniform1f(pr.loc.u_mlgap, F ? 1 : 0);
+      if (F) { gl.uniform4f(pr.loc.u_mlGA, F.A[0], F.A[1], F.A[2], F.A[3]); gl.uniform2f(pr.loc.u_mlGT, F.T[0], F.T[1]); gl.uniform2f(pr.loc.u_mlGZ, F.Z[0], F.Z[1]); }
       if (pr.loc.u_orient) gl.uniformMatrix4fv(pr.loc.u_orient, false, G.O || IDENT4);
       if (pr.loc.u_V) { const V = G.V || [0, 0, 0, 0]; gl.uniform4f(pr.loc.u_V, V[0], V[1], V[2], V[3]); }
       for (const kk in vals) { const l = pr.loc['u_' + kk]; if (l) gl.uniform1f(l, vals[kk]); }
@@ -275,7 +285,9 @@ ML.FX = class {
     if (!passes.length) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return this.cv; }
     passes.forEach((ps, i) => {
       const last = i === passes.length - 1, tgt = last ? null : this.fb[i % 2];
-      this.exec(ps.type, ps.vals, cur, tgt ? { f: tgt.f, w, h, flip: -1 } : { f: null, w, h, flip: 1 }, time, (i === 0 && lsGeo) || geo, w, h, 0, ps.groups);
+      let pg = (i === 0 && lsGeo) || geo;
+      if (ps.gap && geo && geo.fp && !(pg && pg.lsOn)) pg = Object.assign({}, pg, { gap: geo.fp });
+      this.exec(ps.type, ps.vals, cur, tgt ? { f: tgt.f, w, h, flip: -1 } : { f: null, w, h, flip: 1 }, time, pg, w, h, 0, ps.groups);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       if (tgt) cur = tgt.t;
     });

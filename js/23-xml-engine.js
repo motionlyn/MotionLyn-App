@@ -28,6 +28,8 @@ mat4 am_mat(bool inv){ vec2 o,a,b;
   return mat4(a.x,b.x,0.,o.x, a.y,b.y,0.,o.y, 0.,0.,1.,0., 0.,0.,0.,1.); }
 vec4 am_t2D(sampler2D s, vec2 uv){ return texture2D(s,vec2(uv.x,1.-uv.y)); }
 vec4 am_tCv(sampler2D s, vec2 uv){ if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec4(0.); return texture2D(s,vec2(uv.x,1.-uv.y)); }
+vec4 am_g2D(sampler2D s, vec2 uv){ vec2 v=vec2(uv.x,1.-uv.y); if(u_mlgap>.5) v=ml_gap(v); return texture2D(s,v); }
+vec4 am_gCv(sampler2D s, vec2 uv){ if(u_mlgap>.5) return texture2D(s,ml_gap(vec2(uv.x,1.-uv.y))); return am_tCv(s,uv); }
 void am_init(){ vec2 Z=am_Z(); acPass=int(u_pass+.5);
   acScreenNorm=vec2(vUV.x,1.-vUV.y); acScreenSize=u_res; acPreviewSize=u_res; acProjectSize=u_res;
   acLayerSize=vec2(length(u_A.xy)*Z.x,length(u_A.zw)*Z.y); acLayerSizeNorm=acLayerSize/u_res;
@@ -271,6 +273,8 @@ function convert(raw, stem) {
       .replace(/\b(\w+)\.(texture|size)\b/g, (m, id, w) => tmap[id] ? tmap[id][w === 'texture' ? 0 : 1] : m)
       .replace(/\b\w+\.texture\b/g, 'u_tex').replace(/\btexture2DCv(?:Cv)?\b/g, 'am_tCv').replace(/\btexture2D\b/g, 'am_t2D')
       .replace(/void\s+main\s*\(\s*(?:void)?\s*\)/, vert ? 'void am_vmain()' : 'void am_main()');
+    code = code.replace(/\bam_t(2D|Cv)(\s*\(\s*(?:u_tex|u_b_\w+|texture)\s*,)/g, 'am_g$1$2'); // bacaan isi layer ikut opsi Celah
+    code = code.replace(/\*\s*(step\(0\.0, uv\.x\) \* step\(uv\.x, 1\.0\) \* step\(0\.0, uv\.y\) \* step\(uv\.y, 1\.0\))/g, '* max(u_mlgap, $1)'); // Turbulent Displace memotong tepi sendiri
     code = fixLoops(code); if (!vert && ARRAYFIX.has(stem)) code = fixArrays(code);
     for (const r of ren) code = code.replace(new RegExp('\\b' + r + '\\b', 'g'), 'p_' + r);
     return code;
@@ -325,7 +329,7 @@ const hide = bad => {
 function verify() {
   let fx; try { fx = new ML.FX(); } catch (e) { return; } if (!fx.ok) return;
   let gpu = ''; try { const x = fx.gl.getExtension('WEBGL_debug_renderer_info'); gpu = x ? fx.gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; } catch (e) { /* abaikan */ }
-  const ck = 'mlxfx_bad2:' + ML.FX_XML.length + ':' + gpu; let cached = null;
+  const ck = 'mlxfx_bad3:' + ML.FX_XML.length + ':' + gpu; let cached = null;
   try { cached = JSON.parse(localStorage.getItem(ck)); } catch (e) { /* abaikan */ }
   const list = ML.FX_XML.filter(k => !ML.FXDEF[k].prop);
   const apply = bad => { const del = {}; (bad || []).forEach(s => { const [k, g] = s.split('|'); if (g != null) (del[k] = del[k] || []).push(g); else del[k] = null; });

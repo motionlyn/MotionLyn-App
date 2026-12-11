@@ -45,6 +45,22 @@ ML.textCanvas = function (L) {
   return cv;
 };
 
+/* v0.5.2 CELAH: L.gap true = celah hidup (cara lama); kosong/false = mati (bawaan), tepi layer tetap penuh & lurus.
+   Hanya efek yang melengkungkan, mengguncang, atau memburamkan yang ditangani; glow, outline, 3D, transform, dll. tidak disentuh. */
+const GAP_JS = new Set(['oscillate', 'swing', 'swingv2', 'wave', 'wavev2', 'squeeze', 'randdisp', 'randdispv2', 'spin', 'lensblur']);
+const GAP_XML = /^(bend|circularripple\d?|displacemap(\d|-radial)?|fractalwarp\d?|glass\d?|omino-glass|gradientdisplace|pinchbulge(\d|inside)?|pixelate\d?|squeeze|stretchsegment|swirl\d?|turbulentdisplace\d?|wavewarp\d?|(box|fastbox|gaussian|lens|motion|spin|vortex|zoom|warp)blur\d?|dblur|chromatic-(vortex|zoom)blur|shake\d?|shake-parts|jitter|randomdisplace|perlindisplace|oscillate\d?|swing\d?|pulsate\d?|spin)$/;
+ML.gapFx = type => { const d = ML.FXDEF[type]; return !!d && (d.xml ? GAP_XML.test(d.stem || '') : GAP_JS.has(type)); };
+/** layer punya visual (tombol Celah ditampilkan) */
+ML.hasVisual = L => !!L && L.type !== 'audio' && !L.k3;
+/** layer punya sisi yang bisa diisi; teks, bentuk outline, dan model 3D tanpa latar tidak punya */
+const boxed = L => L.ph3 ? true : L.type === 'image' || L.type === 'video' || L.type === 'group' ? true : L.type === 'text' ? false : L.glb ? !!L.glb.map : L.type === 'shape' && !L.shape.noFill;
+const isShape = L => L.type === 'shape' && !L.glb && !L.ph3;
+const shadowOf = (ctx, sd, s) => {
+  const n = parseInt(String(sd.c).slice(1), 16) || 0;
+  ctx.shadowColor = 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + (sd.a / 100) + ')';
+  ctx.shadowBlur = sd.b * s; ctx.shadowOffsetX = sd.x * s; ctx.shadowOffsetY = sd.y * s;
+};
+
 ML.Renderer = class {
   constructor(fx) { this.fx = fx || new ML.FX(); this.ownFx = !fx; this.lc = mkCv(); this.ac = mkCv(); this.maxSamples = 6; }
   dispose() { if (this.ownFx) this.fx.dispose(); if (this.sr) this.sr.dispose(); }
@@ -93,6 +109,37 @@ ML.Renderer = class {
 
   vals(e, lt) { const o = {}; for (const k in e.p) o[k] = ML.evalAnim(e.p[k], lt); return o; }
 
+  /** celah mati: efek dijalankan dengan pengambilan piksel yang memantul di tepi layer, lalu hasilnya dipotong sesuai bentuk asli layer */
+  gapRender(target, proj, L, tt, s, chain, last, moved) {
+    const W = target.width, H = target.height, lt = tt - L.start;
+    const adj = ML.fxAdj; ML.fxAdj = null;
+    let base, bg; try { bg = this.fxGeo(L, tt, s); base = ML.geom(L, tt); } finally { ML.fxAdj = adj; }
+    const size = L.frame && (L.type === 'image' || L.type === 'video') ? [L.frame.w, L.frame.h] : [Math.abs(L.bw), Math.abs(L.bh)];
+    const A = bg.A, ax = base.ax || 0, ay = base.ay || 0;
+    const fp = { A, T: [bg.T[0] - (A[0] * ax + A[2] * ay), bg.T[1] - (A[1] * ax + A[3] * ay)], Z: size };
+    const cvs = k => { const c = this[k] || (this[k] = mkCv()); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H); return [c, x]; };
+    const lc = this.lc.getContext('2d');
+    lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, W, H);
+    this.content(lc, proj, L, lt, s, false, { noShadow: true, fillBox: true, tiles: moved ? size : null });
+    let res = this.lc;
+    if (last >= 0) {
+      const passes = chain.slice(0, last + 1).map(e => ({ type: e.type, vals: this.vals(e, lt), gap: ML.gapFx(e.type) }));
+      const geo = this.fxGeo(L, tt, s); geo.fp = fp;
+      if (ML.FXDEF[chain[0].type].layerSpace) this.layerSpaceSrc(proj, L, lt, s, passes[0].vals, geo);
+      res = this.fx.run(this.lc, target, passes, lt, geo);
+    }
+    const [mc, m] = cvs('mc');
+    m.drawImage(res, 0, 0);
+    m.setTransform(A[0], A[1], A[2], A[3], fp.T[0], fp.T[1]);
+    const shape = isShape(L) ? shapePath(L.shape, L.bw, L.bh) : null;
+    let clip = shape; if (!clip) { clip = new Path2D(); clip.rect(-size[0] / 2, -size[1] / 2, size[0], size[1]); }
+    m.globalCompositeOperation = 'destination-in'; m.fill(clip); m.globalCompositeOperation = 'source-over';
+    if (shape && L.shape.strokeW > 0) { m.lineWidth = L.shape.strokeW; m.strokeStyle = L.shape.strokeColor; m.lineJoin = 'round'; m.stroke(shape); }
+    const tail = chain.slice(last + 1);
+    if (!tail.length) return mc;
+    return this.fx.run(mc, target, tail.map(e => ({ type: e.type, vals: this.vals(e, lt) })), lt, this.fxGeo(L, tt, s));
+  }
+
   layer(target, ctx, proj, L, t, s) {
     const W = target.width, H = target.height;
     const on = this.fx.ok ? L.fx.filter(e => e.on && ML.FXDEF[e.type]) : [];
@@ -107,7 +154,19 @@ ML.Renderer = class {
       ML.fxAdj = adj; ML.fxCtx = { L, proj, tt };
       try {
         out.globalAlpha = alpha * (adj ? adj.alpha : 1); out.globalCompositeOperation = mode;
-        if (!chain.length) this.content(out, proj, L, ltt, s);
+        let last = -1, moved = false, g3 = null;
+        if (this.fx.ok && !L.gap && !L.k3 && boxed(L)) {
+          chain.forEach((e, i) => { if (ML.gapFx(e.type)) last = i; });
+          moved = propFx.some(e => ML.gapFx(e.type));
+          if (last >= 0 || moved) g3 = ML.geom(L, tt);
+        }
+        if (g3 && !g3.rx3 && !g3.ry3) {
+          const res = this.gapRender(target, proj, L, tt, s, chain, last, moved);
+          if (L.shadow && L.shadow.on) shadowOf(out, L.shadow, s);
+          out.drawImage(res, 0, 0);
+          out.shadowColor = 'transparent'; out.shadowBlur = out.shadowOffsetX = out.shadowOffsetY = 0;
+        }
+        else if (!chain.length) this.content(out, proj, L, ltt, s);
         else {
           const lc = this.lc.getContext('2d');
           lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, W, H);
@@ -186,7 +245,7 @@ ML.Renderer = class {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(oc, 0, 0); ctx.restore();
   }
 
-  content(ctx, proj, L, lt, s, raw) {
+  content(ctx, proj, L, lt, s, raw, opt) {
     const g = ML.geom(L, L.start + lt);
     if (!raw && (g.rx3 || g.ry3) && !L.k3) { this.content3d(ctx, proj, L, lt, s, g); return; }
     ctx.save();
@@ -197,12 +256,9 @@ ML.Renderer = class {
       if (g.ax || g.ay) ctx.translate(-g.ax, -g.ay);
     }
     ctx.imageSmoothingQuality = 'medium';
-    const sd = raw ? null : L.shadow;
-    if (sd && sd.on) {
-      const n = parseInt(String(sd.c).slice(1), 16) || 0;
-      ctx.shadowColor = 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + (sd.a / 100) + ')';
-      ctx.shadowBlur = sd.b * s; ctx.shadowOffsetX = sd.x * s; ctx.shadowOffsetY = sd.y * s;
-    }
+    const sd = raw || (opt && opt.noShadow) ? null : L.shadow;
+    if (sd && sd.on) shadowOf(ctx, sd, s);
+    const draw = () => {
     if (L.ph3) { const c = ML.photo3dCanvas(L, lt); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
     else if (L.type === 'image') { const im = ML.media.image(L); if (im) { if (L.frame) { ctx.beginPath(); ctx.rect(-L.frame.w / 2, -L.frame.h / 2, L.frame.w, L.frame.h); ctx.clip(); } ctx.drawImage(im, -L.bw / 2, -L.bh / 2, L.bw, L.bh); } }
     else if (L.type === 'video') {
@@ -212,7 +268,8 @@ ML.Renderer = class {
     else if (L.type === 'group') { const c = this.groupCanvas(proj, L, lt + L.start, s, g); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
     else if (L.glb) { const c = ML.glbCanvas(L, lt); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
     else if (L.type === 'shape') {
-      const sh = L.shape, p = shapePath(sh, L.bw, L.bh);
+      const sh = L.shape; let p = shapePath(sh, L.bw, L.bh);
+      if (opt && opt.fillBox) { p = new Path2D(); p.rect(-L.bw / 2, -L.bh / 2, L.bw, L.bh); } // celah mati: isi sekotak penuh, dipotong lagi sesudah efek
       if (!sh.noFill) {
         const fm = sh.fillMedia, it = fm && ML.media.items.get(fm.mediaId), im = it && it.img; let drawn = false;
         if (im && (im.complete !== false) && (it.w || im.width)) { // isi bentuk dengan foto: dipotong mengikuti bentuk, bentuk tidak berubah
@@ -224,8 +281,13 @@ ML.Renderer = class {
         }
         if (!drawn) { ctx.fillStyle = sh.fill; ctx.fill(p); }
       }
-      if (sh.strokeW > 0) { ctx.lineWidth = sh.strokeW; ctx.strokeStyle = sh.strokeColor; ctx.lineJoin = 'round'; ctx.stroke(p); }
+      if (sh.strokeW > 0 && !(opt && opt.fillBox)) { ctx.lineWidth = sh.strokeW; ctx.strokeStyle = sh.strokeColor; ctx.lineJoin = 'round'; ctx.stroke(p); }
     }
+    };
+    if (opt && opt.tiles) { // layer diguncang efek: salinan cermin di sekelilingnya menutup tepi yang terbuka
+      const [w, h] = opt.tiles;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { ctx.save(); ctx.translate(i * w, j * h); ctx.scale(i ? -1 : 1, j ? -1 : 1); draw(); ctx.restore(); }
+    } else draw();
     ctx.restore();
   }
 };

@@ -9,7 +9,7 @@
 /* Skala: di MotionLyn 100% = 1.0 di AM dikali SCALE_K (AM 1.0 tampil setengah di MotionLyn, jadi impor x2 dan ekspor /2). */
 const SCALE_K = 2;
 /* nama blending AM -> id blend MotionLyn */
-const BLEND_MAP = { exclude: 'exclusion', exclusion: 'exclusion', darken: 'darken', lighten: 'lighten', screen: 'screen', multiply: 'multiply', overlay: 'overlay', add: 'add', difference: 'difference', colordodge: 'colordodge', colorburn: 'colorburn', hardlight: 'hardlight', softlight: 'softlight', hue: 'hue', saturation: 'saturation', color: 'color', luminosity: 'luminosity', normal: 'normal' };
+const BLEND_MAP = { exclude: 'mask_out', include: 'mask_in', exclusion: 'exclusion', darken: 'darken', lighten: 'lighten', screen: 'screen', multiply: 'multiply', overlay: 'overlay', add: 'add', difference: 'difference', colordodge: 'colordodge', colorburn: 'colorburn', hardlight: 'hardlight', softlight: 'softlight', hue: 'hue', saturation: 'saturation', color: 'color', luminosity: 'luminosity', normal: 'normal' };
 const AMVER = { amver: '1028425', ffver: '106', am: 'com.alightcreative.motion/5.0.273.1028425' };
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const f6 = n => (isFinite(n) ? +n : 0).toFixed(6);

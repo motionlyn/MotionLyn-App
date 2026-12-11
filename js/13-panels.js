@@ -314,7 +314,7 @@ ML.Panels = function (E) {
           const q = L.paint, type = q ? q.type : 'media', again = () => setTimeout(rebuild);
           main.append(toggleChips([['none', 'Kosong'], ['color', 'Warna'], ['grad', 'Gradasi'], ['media', 'Media']], () => type, v => {
             if (v === 'media') delete L.paint; else L.paint = Object.assign({ color: '#ffffff', c1: '#000000', c2: '#ffffff', kind: 'linear' }, L.paint, { type: v });
-            again();
+            ML.snapBox(L); again();
           }));
           if (type === 'color') main.append(inlineColor(() => L.paint.color, c => { L.paint.color = c; }));
           else if (type === 'grad') main.append(toggleChips([['linear', 'Linear'], ['radial', 'Radial'], ['sweep', 'Putar']], () => L.paint.kind, v => { L.paint.kind = v; }),
@@ -323,7 +323,7 @@ ML.Panels = function (E) {
             const it = ML.media.items.get(L.mediaId);
             main.append(h('div', { class: 'minfo' }, h('b', { text: it ? it.name : '(media tidak ditemukan)' })),
               h('div', { class: 'btn-row left' }, h('button', { class: 'btn soft', html: I('import') + '<span>Dari perangkat</span>', onclick: () => replaceFromDevice(L) }), h('button', { class: 'btn soft', html: I('film') + '<span>Dari media proyek</span>', onclick: () => replaceFromProject(L) })),
-              toggleChips([['fill', 'Isi'], ['fit', 'Sesuaikan'], ['stretch', 'Regangkan']], () => L.mfit || (L.fit === 'stretch' ? 'stretch' : 'fill'), v => { L.mfit = v; }));
+              toggleChips([['fill', 'Isi'], ['fit', 'Sesuaikan'], ['stretch', 'Regangkan']], () => L.mfit || (L.fit === 'stretch' ? 'stretch' : 'fill'), v => { L.mfit = v; ML.snapBox(L); }));
           }
         } else if (L.type === 'shape') {
           const s = L.shape;
@@ -439,7 +439,7 @@ ML.Panels = function (E) {
   function fitNow(L, mode) {
     if (!E.guard(L)) return;
     const it = ML.media.items.get(L.mediaId);
-    E.cp(); delete L.mfit; ML.fitLayer(proj, L, mode, it && it.w, it && it.h); ST.fitMode = mode;
+    E.cp(); delete L.mfit; delete L.box; ML.fitLayer(proj, L, mode, it && it.w, it && it.h); ST.fitMode = mode;
     E.changed(true); if (ST.panel) rebuild();
     ML.toast({ fit: 'Disesuaikan dengan area komposisi', fill: 'Mengisi area komposisi', stretch: 'Diregangkan ke area komposisi' }[mode]);
   }
@@ -457,7 +457,7 @@ ML.Panels = function (E) {
     if (it.kind !== 'image') L.dur = wasTimed ? Math.max(0.1, Math.min(L.dur, it.dur)) : Math.max(0.1, it.dur);
     if (L.type !== 'audio') { // kotak layer tetap; media baru mengikuti pilihan di Color & Fill (bawaan: Isi)
       if (L.frame) { L.bw = L.frame.w; L.bh = L.frame.h; delete L.frame; }
-      L.mfit = L.mfit || 'fill'; delete L.paint;
+      L.mfit = L.mfit || 'fill'; delete L.paint; ML.snapBox(L);
     }
     P.syncMedia(false); E.changed(true); E.renderBar(); if (ST.panel) rebuild();
     ML.toast('Media diganti'); return true;

@@ -4,6 +4,7 @@ ML.openEditor = async function (pid) {
   const proj = await ML.db.getProject(pid);
   if (!proj) { ML.toast('Proyek tidak ditemukan'); return; }
   try { await ML.media.load(proj); } catch (e) { ML.toast('Sebagian media gagal dimuat'); }
+  proj.layers.forEach(ML.snapBox); // proyek lama / hasil impor: hitbox disamakan dengan visual
   ML.editor = ML.Editor(proj);
 };
 

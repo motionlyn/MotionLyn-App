@@ -503,6 +503,7 @@ ML.importAMXML = async files => {
     if (it && ft === 'media' && tag === 'shape' && type === 'image' && bw > 0 && bh > 0 && it.w && it.h) { // AM: gambar mengisi bentuk (dipotong) / pas, tidak dirangkang
       const mf = el.getAttribute('mediaFillMode') || 'fill';
       if (mf !== 'stretch') { const sc = (mf === 'fit' ? Math.min : Math.max)(bw / it.w, bh / it.h); Ly.bw = it.w * sc; Ly.bh = it.h * sc; if (mf !== 'fit') Ly.frame = { w: bw, h: bh }; }
+      ML.snapBox(Ly);
     }
     if (it && (type === 'video' || type === 'audio')) { Ly.trimIn = num(el.getAttribute('inTime'), 0) / 1000; Ly.srcDur = it.dur || 0; }
     if (type === 'shape') {

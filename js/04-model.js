@@ -177,6 +177,19 @@ ML.snapshot = proj => JSON.stringify({ layers: proj.layers, markers: proj.marker
 ML.restore = (proj, s) => { const o = JSON.parse(s); proj.layers = o.layers; proj.markers = o.markers; proj.bg = o.bg; if (o.w) { proj.w = o.w; proj.h = o.h; proj.fps = o.fps; proj.ratio = o.ratio; proj.resLabel = o.resLabel; } };
 
 /** proyek lama belum punya skew/bayangan: lengkapi supaya aman */
+/** v0.5.4: kotak (hitbox) foto/video = bagian yang terlihat, supaya bingkai pilih dan efek ubin tidak punya area kosong.
+    Foto terpotong (frame) jadi kotak seukuran potongannya; mode Sesuaikan menyusut ke gambar, ukuran slot disimpan di L.box. */
+ML.snapBox = L => {
+  if ((L.type !== 'image' && L.type !== 'video') || L.ph3 || L.glb) return;
+  if (L.frame) { L.bw = L.frame.w; L.bh = L.frame.h; L.mfit = 'fill'; delete L.frame; delete L.box; }
+  if (L.box) { L.bw = L.box[0]; L.bh = L.box[1]; delete L.box; }
+  const it = L.mfit === 'fit' && !L.paint && ML.media.items.get(L.mediaId);
+  if (it && it.w && it.h) {
+    const k = Math.min(Math.abs(L.bw) / it.w, Math.abs(L.bh) / it.h);
+    L.box = [L.bw, L.bh]; L.bw = it.w * k; L.bh = it.h * k;
+  }
+};
+
 ML.ensureLayer = L => {
   ['skx', 'sky', 'ax', 'ay'].forEach(k => { if (!L.p[k]) L.p[k] = ML.A(0); });
   if (!L.shadow) L.shadow = { on: false, c: '#000000', a: 60, b: 14, x: 6, y: 8 };

@@ -34,6 +34,7 @@ function fill(proj, L, it, mode) {
   const ph = L.ph, want = ph ? ph.kind : L.type;
   if ((want === 'audio') !== (it.kind === 'audio')) throw new Error(want === 'audio' ? 'Slot ini butuh file audio' : 'Slot ini butuh foto atau video');
   ML.media.dropEl(L.id);
+  if (L.box) { L.bw = L.box[0]; L.bh = L.box[1]; delete L.box; } delete L.mfit;
   const old = ML.media.items.get(L.mediaId), box = L.frame ? [L.frame.w, L.frame.h] : [L.bw || proj.w, L.bh || proj.h]; // kotak slot (bingkai) dari template
   if (ph) {
     L.name = ph.label || String(L.name).replace(/^⚠\s*/, '');
@@ -51,6 +52,7 @@ function fill(proj, L, it, mode) {
   if (it.kind !== 'audio' && it.w && it.h) {
     if (mode === 'comp') { delete L.frame; ML.fitLayer(proj, L, 'fill', it.w, it.h, true); }
     else { const s = (mode === 'fit' ? Math.min : Math.max)(box[0] / it.w, box[1] / it.h); L.bw = it.w * s; L.bh = it.h * s; L.fit = mode; if (mode === 'fill') L.frame = { w: box[0], h: box[1] }; else delete L.frame; } // Isi slot = potong sesuai bingkai (seperti mediaFillMode=fill di Alight Motion)
+    ML.snapBox(L);
   }
   ML.ensureLayer(L);
 }

@@ -69,6 +69,7 @@ ML.EASE = (() => {
   for (const k in P) { const f = P[k]; E[k + ' In'] = f; E[k + ' Out'] = t => 1 - f(1 - t); E[k + ' InOut'] = t => t < .5 ? f(t * 2) / 2 : 1 - f(2 - t * 2) / 2; }
   return E;
 })();
+ML.hermite = (a, b, m0, m1, h, u) => { const u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * h * m0 + (-2 * u3 + 3 * u2) * b + (u3 - u2) * h * m1; };
 ML.evalAnim = (a, t) => {
   const k = a.k;
   if (!k || !k.length) return a.v;
@@ -82,8 +83,8 @@ ML.evalAnim = (a, t) => {
   const u = (t - A.t) / (B.t - A.t);
   /* mode AM: gerakan mulus antar keyframe (kecepatan nyambung, tanpa berhenti di tiap keyframe); segmen berkurva tetap memakai kurvanya */
   if (!A.e && n >= 2 && typeof ML.editVer === 'function' && ML.editVer() === 'am') {
-    const hh = B.t - A.t, m0 = ML.kfTan(k, i), m1 = ML.kfTan(k, i + 1), u2 = u * u, u3 = u2 * u;
-    return (2 * u3 - 3 * u2 + 1) * A.v + (u3 - 2 * u2 + u) * hh * m0 + (-2 * u3 + 3 * u2) * B.v + (u3 - u2) * hh * m1;
+    const hh = B.t - A.t, m0 = ML.kfTan(k, i), m1 = ML.kfTan(k, i + 1);
+    return ML.hermite(A.v, B.v, m0, m1, hh, u);
   }
   const f = typeof A.e === 'string' ? ML.easeNamed(A.e)(u) : A.e ? ML.cubic(A.e[0], A.e[1], A.e[2], A.e[3])(u) : u;
   return A.v + (B.v - A.v) * f;

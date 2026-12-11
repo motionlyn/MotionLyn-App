@@ -1,7 +1,11 @@
-# MotionLyn (App) · v0.5.9 beta
+# MotionLyn (App) · v0.5.10 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.10
+- Impor AM: blending `exclude` kini menjadi **Mask: potong** (sebelumnya salah jadi Exclusion), `include` menjadi **Mask: tampil di dalam**.
+- versionName `0.5.10 beta`, versionCode `510`.
 
 ## Yang baru di v0.5.9
 - Animasi tombol, tab, menu, sheet, dan panel; umpan balik sentuh langsung terlihat.

@@ -150,6 +150,9 @@ async function mixAudio0(proj, dur, ctl) {
     try { b = await new AC(2, 1, SR).decodeAudioData(await ML.media.items.get(id).blob.arrayBuffer()); } catch (e) { b = null; }
     dec.set(id, b);
   }));
+  if (ML.engineMode() === 'rust') {
+    try { const r = await ML.rustMix(layers.filter(L => dec.get(L.mediaId)), dec, SR, dur); if (r) return r; } catch (e) { console.warn('Engine Rust gagal, pakai JS', e); }
+  }
   for (const L of layers) {
     if (ctl.cancelled) return null;
     const buf = dec.get(L.mediaId);

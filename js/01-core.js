@@ -1,5 +1,5 @@
 'use strict';
-window.ML = { VERSION: '0.5.8', LABEL: '0.5.8 beta · build 4.07' };
+window.ML = { VERSION: '0.5.9', LABEL: '0.5.9 beta · build 4.08' };
 ML.isApp = !!window.AndroidBridge || location.hostname === 'appassets.androidplatform.net'; // true di APK, false di web
 (function () {
 const memLS = {};
@@ -207,7 +207,7 @@ ML.sheet = function (title, build, opts = {}) {
     if (closed) return; closed = true;
     ML.popBack(handler);
     back.classList.remove('open');
-    setTimeout(() => back.remove(), 180);
+    setTimeout(() => back.remove(), 280);
     if (opts.onClose) opts.onClose();
   }
   box.append(h('div', { class: 'sheet-head' }, h('span', { class: 'sheet-title', text: title }),

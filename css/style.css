@@ -576,3 +576,8 @@ body.desk .home-top{padding-left:max(14px,calc(50% - 450px));padding-right:max(1
 :where(:root[data-theme="dark"]) .amw-spin{border-color:#2b3050;border-top-color:var(--mint)}
 :where(:root[data-theme="dark"]) .amw-step.now,:where(:root[data-theme="dark"]) .amw-step.done{color:#d8dbea}
 @media (prefers-reduced-motion:reduce){.amw-spin{animation-duration:2.4s}}
+
+/* v0.5.2: Celah */
+.sheet .prow .plab{color:#3d4259;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-theme="dark"] .sheet .prow .plab{color:#cdd1ea}
+@media (max-width:430px){.editor .ed-top{gap:2px}.editor .ed-top>.icon-btn{width:32px}}

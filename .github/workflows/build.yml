@@ -23,35 +23,29 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - uses: mymindstorm/setup-emsdk@v14
-
-      - name: Kompilasi mesin C++ ke WebAssembly
-        continue-on-error: true   # kalau gagal, aplikasi tetap jalan dengan JS
-        run: bash native/build-wasm.sh
-
       - name: Salin file web ke assets
         run: |
           A=android/app/src/main/assets
-          mkdir -p $A engine
+          mkdir -p $A
           cp index.html $A/
-          cp -r css js img am effects engine $A/
+          cp -r css js img am effects $A/
 
       - name: Build APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
 
       - name: Ganti nama APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotionLyn-0.5.1-beta.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotionLyn-0.5.2-beta.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: MotionLyn-APK
-          path: MotionLyn-0.5.1-beta.apk
+          path: MotionLyn-0.5.2-beta.apk
 
       - name: Publikasikan ke Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.1-beta
-          name: MotionLyn 0.5.1 beta
+          tag_name: v0.5.2-beta
+          name: MotionLyn 0.5.2 beta
           prerelease: true
-          files: MotionLyn-0.5.1-beta.apk
+          files: MotionLyn-0.5.2-beta.apk

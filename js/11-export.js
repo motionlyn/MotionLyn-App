@@ -129,7 +129,8 @@ async function pickVideoCfg(W, H, fps, bps, force) {
   const list = [];
   if (force !== 'vp9') for (const c of lvl) list.push({ fourcc: 'avc1', cfg: { codec: c, width: W, height: H, bitrate: bps, framerate: fps, avc: { format: 'avc' }, latencyMode: 'quality' } });
   if (force !== 'avc') list.push({ fourcc: 'vp09', cfg: { codec: 'vp09.00.40.08', width: W, height: H, bitrate: bps, framerate: fps, latencyMode: 'quality' } });
-  for (const it of list) { try { const r = await VideoEncoder.isConfigSupported(it.cfg); if (r && r.supported) return { fourcc: it.fourcc, cfg: r.config || it.cfg }; } catch (e) { /* coba berikutnya */ } }
+  const fast = list.map(i => ({ fourcc: i.fourcc, cfg: Object.assign({ hardwareAcceleration: 'prefer-hardware' }, i.cfg) })); // encoder chip HP dicoba dulu
+  for (const it of fast.concat(list)) { try { const r = await VideoEncoder.isConfigSupported(it.cfg); if (r && r.supported) return { fourcc: it.fourcc, cfg: r.config || it.cfg }; } catch (e) { /* coba berikutnya */ } }
   return null;
 }
 
@@ -197,6 +198,10 @@ const seekEl = (el, t) => new Promise(res => {
   const to = setTimeout(fin, 2500); el.addEventListener('seeked', fin); try { el.pause(); el.currentTime = t; } catch (e) { fin(); }
 });
 
+/* v0.5.6 Export Turbo: semua video dicari bersamaan, dan frame berikutnya mulai dicari selagi frame ini di-encode */
+const ready = el => el.readyState >= 2 ? null : new Promise(res => { const to = setTimeout(res, 4000); el.addEventListener('loadeddata', () => { clearTimeout(to); res(); }, { once: true }); });
+const seekFrame = (vids, t) => Promise.all(vids.filter(L => t >= L.start && t < L.start + L.dur).map(async L => { const el = ML.media.el(L); if (!el) return; await ready(el); await seekEl(el, L.trimIn + (t - L.start)); }));
+
 async function exportFrames(proj, o, onProg, ctl) {
   const dur = ML.duration(proj), fps = o.fps || proj.fps, N = Math.max(1, Math.round(dur * fps));
   const W = (o.w || proj.w) & ~1, H = (o.h || proj.h) & ~1;
@@ -219,14 +224,17 @@ async function exportFrames(proj, o, onProg, ctl) {
     const vids = proj.layers.filter(L => L.type === 'video' && !L.hidden);
     vids.forEach(L => ML.media.el(L));
     let lastYield = performance.now();
+    const at = i => Math.min(i / fps, dur - 0.0005);
+    let pending = seekFrame(vids, at(0));
     for (let i = 0; i < N; i++) {
       if (ctl.cancelled) break; if (verr) throw verr;
       const t = Math.min(i / fps, dur - 0.0005);
-      for (const L of vids) { if (t >= L.start && t < L.start + L.dur) { const el = ML.media.el(L); if (el) await seekEl(el, L.trimIn + (t - L.start)); } }
+      await pending;
       rend.render(cv, proj, t, { maxSamples: 16 });
       const ts = Math.round(i * 1e6 / fps), fr = new VideoFrame(cv, { timestamp: ts, duration: Math.round(1e6 / fps) });
       ve.encode(fr, { keyFrame: i % Math.max(1, Math.round(fps * 2)) === 0 }); fr.close();
-      while (ve.encodeQueueSize > 6 && !verr && !ctl.cancelled) await new Promise(r => setTimeout(r, 1));
+      if (i + 1 < N) pending = seekFrame(vids, at(i + 1));
+      while (ve.encodeQueueSize > 12 && !verr && !ctl.cancelled) await new Promise(r => setTimeout(r, 1));
       const now = performance.now();
       if (now - lastYield > 80) { lastYield = now; const el = (now - t0) / 1000; onProg((i + 1) / N, Math.round((i + 1) / el) + ' fps • sisa ±' + Math.max(0, Math.round(el / (i + 1) * (N - i - 1))) + ' dtk'); await new Promise(r => setTimeout(r, 0)); }
     }

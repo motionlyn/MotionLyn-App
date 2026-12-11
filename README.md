@@ -1,7 +1,12 @@
-# MotionLyn (App) · v0.5.5 beta
+# MotionLyn (App) · v0.5.6 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.6
+- Engine preview video (`js/31-video-engine.js`): suara video diputar lewat Web Audio, klip disiapkan sebelum mulai, maksimal 4 video bergerak bersamaan.
+- Export Turbo: pencarian frame video paralel dan encoder perangkat keras bila ada.
+- versionName `0.5.6 beta`, versionCode `506`.
 
 ## Yang baru di v0.5.5
 - Perbaikan: efek Ubin/Ulang tidak lagi terpotong bila digabung dengan gelombang, guncang, atau blur saat Celah **Mati**.

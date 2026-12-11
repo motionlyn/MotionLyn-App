@@ -492,13 +492,15 @@ ML.importAMXML = async files => {
     else if (ft === 'media') { phUri = el.getAttribute('fillImage'); it = await mediaFor(phUri); if (it && it.kind !== 'image') it = keepShape ? null : it; type = keepShape ? 'shape' : it ? (it.kind === 'video' ? 'video' : it.kind === 'audio' ? 'audio' : 'image') : 'shape'; }
     else type = 'shape';
     const isPh = !!phUri && !it, phInfo = isPh ? (mediaInfo.get(phUri) || {}) : null;
-    const sz = sizeEl && tag !== 'embedScene' ? nums(sizeEl.getAttribute('value')) : null;
+    const szA = sizeEl && tag !== 'embedScene' && sizeEl.querySelector('kf') ? animIn(sizeEl, dur, vec, 2, [100, 100]) : null; // ukuran ber-keyframe (Edit Bentuk)
+    const sz = szA ? [szA[0].v, szA[1].v] : sizeEl && tag !== 'embedScene' ? nums(sizeEl.getAttribute('value')) : null;
     if (sz && sz.length >= 2) { bw = sz[0]; bh = sz[1]; } else if (it && it.w) { [bw, bh] = ML.fitBox(it.w, it.h, proj); }
     else if (isPh && phInfo.w && phInfo.h) { [bw, bh] = ML.fitBox(phInfo.w, phInfo.h, proj); }
     const Ly = ML.makeLayer(proj, type, { name: label, mediaId: it ? it.id : null, start: st, dur, bw, bh, srcDur: it ? it.dur || 0 : 0 });
     Ly.dur = dur; Ly.start = st; Ly.name = label; if (el.getAttribute('hidden') === 'true') Ly.hidden = true;
     if (type === 'group') gidMap.set(el.getAttribute('id'), Ly.id);
     if (el.getAttribute('gid')) Ly.gid = gidMap.get(el.getAttribute('gid')) || null;
+    if (szA) { Ly.p.sw = szA[0]; Ly.p.sh = szA[1]; }
     { const bl = el.getAttribute('blending'); if (bl) { Ly.blend = BLEND_MAP[bl] || (ML.BLENDS.some(b => b[0] === bl) ? bl : 'normal'); if (!BLEND_MAP[bl] && Ly.blend === 'normal') rep.fxApprox.push('blending “' + bl + '” → Normal — ' + label); } }
     if (it && ft === 'media' && tag === 'shape' && type === 'image' && bw > 0 && bh > 0 && it.w && it.h) { // AM: gambar mengisi bentuk (dipotong) / pas, tidak dirangkang
       const mf = el.getAttribute('mediaFillMode') || 'fill';

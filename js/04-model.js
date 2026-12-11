@@ -191,6 +191,15 @@ ML.snapBox = L => {
   }
 };
 
+/** v0.5.11: ukuran bentuk bisa di-keyframe (L.p.sw / L.p.sh). Ada keyframe: bw/bh mengikuti waktu t; tanpa keyframe: slider dan tarik di layar tetap sinkron. */
+ML.sizeAt = (L, t) => {
+  for (const [k, d] of [['sw', 'bw'], ['sh', 'bh']]) {
+    const a = L.p && L.p[k]; if (!a) continue;
+    if (a.k && a.k.length) L[d] = Math.max(1, ML.evalAnim(a, t - L.start));
+    else { if (a._s !== undefined && a.v !== a._s) L[d] = Math.max(1, a.v); else a.v = L[d]; a._s = L[d]; }
+  }
+};
+
 ML.ensureLayer = L => {
   ['skx', 'sky', 'ax', 'ay'].forEach(k => { if (!L.p[k]) L.p[k] = ML.A(0); });
   if (!L.shadow) L.shadow = { on: false, c: '#000000', a: 60, b: 14, x: 6, y: 8 };

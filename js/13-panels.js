@@ -362,7 +362,8 @@ ML.Panels = function (E) {
       });
     },
     edit(L) {
-      frame(L, null, main => {
+      const sizes = () => { if (!L.p.sw) { L.p.sw = ML.A(L.bw); L.p.sh = ML.A(L.bh); } ML.sizeAt(L, ML.player.t); return [L.p.sw, L.p.sh]; };
+      frame(L, L.type === 'shape' ? sizes : null, main => {
         if (L.type === 'text') {
           const t = L.text, ta = h('textarea', { class: 'txt', rows: 2, oninput: () => { E.cp('txt'); t.text = ta.value; L.name = (ta.value.split('\n')[0] || 'Teks').slice(0, 24); E.changed(); } });
           ta.value = t.text;
@@ -373,7 +374,7 @@ ML.Panels = function (E) {
         } else if (L.type === 'shape') {
           const s = L.shape;
           main.append(h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Jenis' }), toggleChips([['rect', 'Persegi'], ['ellipse', 'Lingkaran'], ['triangle', 'Segitiga'], ['star', 'Bintang']], () => s.kind, v => { s.kind = v; })),
-            plain('Lebar', () => L.bw, v => { L.bw = Math.max(1, v); }, 1, proj.w * 2), plain('Tinggi', () => L.bh, v => { L.bh = Math.max(1, v); }, 1, proj.h * 2),
+            paramRow(L, sizes()[0], { min: 1, max: proj.w * 2, step: 1 }, 'Lebar', 'sw' + L.id), paramRow(L, sizes()[1], { min: 1, max: proj.h * 2, step: 1 }, 'Tinggi', 'sh' + L.id),
             plain('Sudut bulat', () => s.radius, v => { s.radius = Math.max(0, v); }, 0, Math.round(Math.min(L.bw, L.bh) / 2)), ...(ML.amShapeRows(L, plain, h, rebuild) || []));
         }
       });

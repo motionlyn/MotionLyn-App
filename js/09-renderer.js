@@ -165,6 +165,7 @@ ML.Renderer = class {
   }
 
   layer(target, ctx, proj, L, t, s) {
+    ML.sizeAt(L, t);
     const W = target.width, H = target.height;
     const on = this.fx.ok ? L.fx.filter(e => e.on && ML.FXDEF[e.type]) : [];
     const mb = on.find(e => e.type === 'motionblur');

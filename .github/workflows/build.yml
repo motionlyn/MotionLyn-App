@@ -42,17 +42,17 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Ganti nama APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk MotionLyn-0.5.16-beta.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk MotionLyn-0.5.18-beta.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: MotionLyn-APK
-          path: MotionLyn-0.5.16-beta.apk
+          path: MotionLyn-0.5.18-beta.apk
 
       - name: Publikasikan ke Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.16-beta
-          name: MotionLyn 0.5.16 beta
+          tag_name: v0.5.18-beta
+          name: MotionLyn 0.5.18 beta
           prerelease: true
-          files: MotionLyn-0.5.16-beta.apk
+          files: MotionLyn-0.5.18-beta.apk

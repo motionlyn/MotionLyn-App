@@ -1,7 +1,19 @@
-# MotionLyn (App) · v0.5.13 beta
+# MotionLyn (App) · v0.5.16 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.16
+- Impor AM: efek bayangan internal (`internal.shadow`) kini menjadi pengaturan **Bayangan** layer (aktif).
+- versionName `0.5.16 beta`, versionCode `516`.
+
+## Yang baru di v0.5.15
+- RandomDisplace (XML): skrip efek kini melihat posisi layer sebenarnya dan noise simplex memakai tabel standar, supaya geraknya mendekati AM.
+- versionName `0.5.15 beta`, versionCode `515`.
+
+## Yang baru di v0.5.14
+- Kurva lanjutan ala AM: **Cyclic, Steps, Elastic Steps, Acak** (pilihan di editor kurva mode AM). Impor AM membaca `cyclic`, `steps`, `elasticSteps`, `random`, `bounce`, `elastic` (perkiraan).
+- versionName `0.5.14 beta`, versionCode `514`.
 
 ## Yang baru di v0.5.13
 - Color & Fill bentuk: **Gradasi** (linear / radial / putar). Impor AM membaca `<gradient>` dan alfa warna isi.

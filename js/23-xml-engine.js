@@ -92,7 +92,7 @@ function fixArrays(code) {
 /* ================= runtime script efek (API Alight: animate(env, el, p)) ================= */
 function simplex(xin, yin, zin) { /* simplex noise 3D (Gustavson), keluaran -1..1 */
   const g3 = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]];
-  if (!simplex.p) { const p = [], s = 12345; let r = s; for (let i = 0; i < 256; i++) p[i] = i; for (let i = 255; i > 0; i--) { r = (r * 16807) % 2147483647; const j = r % (i + 1); [p[i], p[j]] = [p[j], p[i]]; } simplex.p = new Uint8Array(512); simplex.m = new Uint8Array(512); for (let i = 0; i < 512; i++) { simplex.p[i] = p[i & 255]; simplex.m[i] = simplex.p[i] % 12; } }
+  if (!simplex.p) { const p = [151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,69,142,8,99,37,240,21,10,23,190,6,148,247,120,234,75,0,26,197,62,94,252,219,203,117,35,11,32,57,177,33,88,237,149,56,87,174,20,125,136,171,168,68,175,74,165,71,134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,230,220,105,92,41,55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,89,18,169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,226,250,124,123,5,202,38,147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,182,189,28,42,223,183,170,213,119,248,152,2,44,154,163,70,221,153,101,155,167,43,172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,112,104,218,246,97,228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,107,49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,138,236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180]; /* tabel permutasi standar Gustavson/Perlin */ simplex.p = new Uint8Array(512); simplex.m = new Uint8Array(512); for (let i = 0; i < 512; i++) { simplex.p[i] = p[i & 255]; simplex.m[i] = simplex.p[i] % 12; } }
   const P = simplex.p, M = simplex.m, F3 = 1 / 3, G3 = 1 / 6; xin = +xin || 0; yin = +yin || 0; zin = +zin || 0;
   const s = (xin + yin + zin) * F3, i = Math.floor(xin + s), j = Math.floor(yin + s), k = Math.floor(zin + s), t = (i + j + k) * G3;
   const x0 = xin - (i - t), y0 = yin - (j - t), z0 = zin - (k - t); let i1, j1, k1, i2, j2, k2;
@@ -147,7 +147,9 @@ ML.xmlGroups = (type, vals, time) => {
 /* efek penyetel properti (transform/opasitas/teks) -> penyesuaian layer pada waktu lokal lt */
 ML.xmlAdj = (list, L, lt, proj, tAbs) => {
   const el = { alpha: 1, text: L.type === 'text' && L.text ? String(L.text.text) : '', transform: { location: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1 }, angle: 0 } };
-  let used = false;
+  let used = false, g0 = null;
+  { const fa = ML.fxAdj; ML.fxAdj = null; try { g0 = ML.geom(L, tAbs); } finally { ML.fxAdj = fa; } }
+  el.transform.location.x = g0.x; el.transform.location.y = g0.y; // seperti AM: skrip melihat posisi layer sebenarnya (noise RandomDisplace bergantung padanya)
   for (const e of list) {
     const d = ML.FXDEF[e.type], fn = d && scriptFn(d); if (!fn) continue;
     const get = k => ML.evalAnim(e.p[k], lt), acc = (g, tt) => {
@@ -161,7 +163,7 @@ ML.xmlAdj = (list, L, lt, proj, tAbs) => {
   }
   if (!used) return null;
   const t = el.transform;
-  return { L, t: tAbs, x: t.location.x, y: t.location.y, rot: t.angle * Math.PI / 180, sx: t.scale.x, sy: t.scale.y, alpha: Math.max(0, el.alpha), text: L.type === 'text' ? el.text : null };
+  return { L, t: tAbs, x: t.location.x - g0.x, y: t.location.y - g0.y, rot: t.angle * Math.PI / 180, sx: t.scale.x, sy: t.scale.y, alpha: Math.max(0, el.alpha), text: L.type === 'text' ? el.text : null };
 };
 /* geometri & teks layer memperhitungkan penyesuaian yang sedang aktif (hanya saat menggambar) */
 {

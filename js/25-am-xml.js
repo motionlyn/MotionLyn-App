@@ -32,6 +32,15 @@ function easeToBezier(e) {
   return m[2] === 'Out' ? [1 - b[2], 1 - b[3], 1 - b[0], 1 - b[1]] : b;
 }
 const bzn = v => (Number.isInteger(+v) ? (+v).toFixed(1) : String(+(+v).toFixed(8)));
+/* kurva lanjutan AM ("cyclic 0.33 0 0.5 0 0", dst.) -> nama easing MotionLyn; hanya parameter pertama yang dipakai (periode / jumlah langkah) */
+const parseAdv = s => {
+  const m = /^(?:local\s+)?(cyclic|steps|elastic ?steps|elasticsteps|random|bounce|elastic)\b\s*(.*)$/i.exec(String(s || '').trim()); if (!m) return null;
+  const k = m[1].toLowerCase().replace(' ', ''), x = +(m[2].split(/\s+/)[0]), n = x > 0 && x < 1 ? 1 / x : x;
+  if (k === 'cyclic') return 'Cyclic ' + (n >= 1 ? Math.round(n) : 3);
+  if (k === 'steps') return 'Steps ' + (n >= 2 ? Math.round(n) : 4);
+  if (k === 'elasticsteps') return 'Elastic Steps ' + (n >= 2 ? Math.round(n) : 4);
+  return k === 'random' ? 'Acak 1' : k === 'bounce' ? 'Bounce Out' : 'Elastic Out';
+};
 const bezStr = b => 'cubicBezier ' + b.map(bzn).join(' ');
 const parseBez = s => { const m = /^(?:local\s+)?cubicBezier\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/.exec(String(s || '').trim()); return m && m.slice(1).every(x => isFinite(+x)) ? [+m[1], +m[2], +m[3], +m[4]] : null; };
 
@@ -59,7 +68,7 @@ function animIn(el, dur, conv, n, defs) {
   if (!el) return out;
   const kids = [...el.children].filter(c => c.nodeName === 'kf');
   if (!kids.length) { const v = conv(el.getAttribute('value')); if (v) v.forEach((x, i) => { if (i < n) out[i].v = x; }); return out; }
-  const list = kids.map(k => ({ t: num(k.getAttribute('t'), 0) * dur, v: conv(k.getAttribute('v')), e: parseBez(k.getAttribute('e')) })).filter(k => k.v).sort((a, b) => a.t - b.t);
+  const list = kids.map(k => ({ t: num(k.getAttribute('t'), 0) * dur, v: conv(k.getAttribute('v')), e: parseBez(k.getAttribute('e')) || parseAdv(k.getAttribute('e')) })).filter(k => k.v).sort((a, b) => a.t - b.t);
   const seen = []; list.forEach(k => { if (!seen.length || k.t - seen[seen.length - 1].t > 1e-6) seen.push(k); });
   out.forEach((a, c) => {
     a.v = seen.length ? seen[0].v[c] : a.v;
@@ -472,6 +481,16 @@ ML.importAMXML = async files => {
     if (shift) moved.forEach(a => (a.k || []).forEach(q => { q.t += shift; }));
     return { e };
   };
+  /* bayangan layer AM (efek internal "shadow") -> pengaturan Bayangan bawaan layer, supaya tombol Border & Bayangan ikut menyala */
+  const shadowFx = (fe, Ly, fdur) => {
+    if (!/\.shadow$/.test(fe.getAttribute('id') || '') || !/internal/.test(fe.getAttribute('id'))) return false;
+    const gp = n => [...fe.children].find(c => c.nodeName === 'property' && c.getAttribute('name') === n);
+    const val = (n, d) => { const pe = gp(n); return pe ? animIn(pe, fdur, one, 1, [d])[0].v : d; };
+    const pc = gp('color'), cc = pc ? animIn(pc, fdur, colConv, 4, [0, 0, 0, 170]).map(x => x.v) : [0, 0, 0, 170];
+    const hx = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    Ly.shadow = { on: true, c: '#' + hx(cc[0]) + hx(cc[1]) + hx(cc[2]), a: Math.round(cc[3] / 255 * 100 * Math.max(0, Math.min(1, val('alpha', 1)))), b: Math.round(val('sigma', 1) * 10), x: val('sdx', 5), y: val('sdy', 5) };
+    return true;
+  };
   const grpFxNoted = new Set(), gidMap = new Map();
   for (const el of kids) {
     const tag = el.nodeName; if (['media', 'bookmark'].includes(tag)) continue;
@@ -546,6 +565,7 @@ ML.importAMXML = async files => {
     // efek milik layer sendiri
     for (const fe of [...el.children].filter(c => c.nodeName === 'effect')) {
       if (fe.getAttribute('hidden') === 'true') continue; // efek dimatikan di AM
+      if (shadowFx(fe, Ly, dur)) continue;
       const r = fxFrom(fe, dur, 0);
       if (r.skip) rep.fxSkipped.push(r.skip + ' — ' + label); else Ly.fx.push(r.e);
     }

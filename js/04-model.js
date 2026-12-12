@@ -40,8 +40,20 @@ ML.newProject = o => {
 /* ---------- animasi (keyframe + kurva) ---------- */
 ML.A = v => ({ v, k: [] });
 /* easing bernama; "Nama@a" = sisa kurva setelah titik a (dipakai saat layer dipotong supaya kurva tetap nyambung) */
+/** v0.5.14: kurva lanjutan ala AM: Cyclic (gelombang), Steps (tangga), Elastic Steps (tangga memantul), Acak (acak terkendali). "Nama N": N = jumlah siklus / anak tangga / bibit acak */
+ML.easeAdv = name => {
+  const m = /^(Cyclic|Steps|Elastic Steps|Acak)(?:[: ](\d+(?:\.\d+)?))?$/.exec(name); if (!m) return null;
+  const n = m[2] ? +m[2] : { Cyclic: 3, Steps: 4, 'Elastic Steps': 4, Acak: 1 }[m[1]], s = Math.max(2, Math.round(n));
+  const eo = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3));
+  if (m[1] === 'Cyclic') { const c = Math.floor(n) + 0.5; return u => 0.5 - 0.5 * Math.cos(2 * Math.PI * c * u); }
+  if (m[1] === 'Steps') return u => Math.min(1, Math.floor(u * s) / (s - 1));
+  if (m[1] === 'Elastic Steps') return u => { const i = Math.min(s - 1, Math.floor(u * s)); return i === 0 ? 0 : (i - 1) / (s - 1) + eo(u * s - i) / (s - 1); };
+  const hash = i => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const noise = x => { const i = Math.floor(x), f = x - i, w = f * f * (3 - 2 * f); return hash(i) * (1 - w) + hash(i + 1) * w; };
+  return u => u + 0.45 * Math.sin(Math.PI * u) * (noise(u * 24) * 2 - 1);
+};
 ML.easeNamed = e => {
-  const m = /^(.*?)(?:@([\d.]+))?$/.exec(e), f = ML.EASE[m[1]]; if (!f) return u => u;
+  const m = /^(.*?)(?:@([\d.]+))?$/.exec(e), f = ML.EASE[m[1]] || ML.easeAdv(m[1]); if (!f) return u => u;
   const a = m[2] ? +m[2] : 0; if (!a) return f;
   const fa = f(a), den = 1 - fa; return w => Math.abs(den) < 1e-6 ? w : (f(a + w * (1 - a)) - fa) / den;
 };
@@ -67,6 +79,7 @@ ML.EASE = (() => {
     Elastic: t => (t === 0 || t === 1) ? t : -(2 ** (10 * t - 10)) * Math.sin((t * 10 - 10.75) * (2 * Math.PI / 3)),
     Bounce: t => { t = 1 - t; const n = 7.5625, d = 2.75; return 1 - (t < 1 / d ? n * t * t : t < 2 / d ? n * (t -= 1.5 / d) * t + .75 : t < 2.5 / d ? n * (t -= 2.25 / d) * t + .9375 : n * (t -= 2.625 / d) * t + .984375); } };
   for (const k in P) { const f = P[k]; E[k + ' In'] = f; E[k + ' Out'] = t => 1 - f(1 - t); E[k + ' InOut'] = t => t < .5 ? f(t * 2) / 2 : 1 - f(2 - t * 2) / 2; }
+  ['Cyclic 3', 'Cyclic 6', 'Steps 4', 'Steps 8', 'Elastic Steps 4', 'Acak 1'].forEach(k => { E[k] = ML.easeAdv(k); });
   return E;
 })();
 ML.hermite = (a, b, m0, m1, h, u) => { const u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * h * m0 + (-2 * u3 + 3 * u2) * b + (u3 - u2) * h * m1; };

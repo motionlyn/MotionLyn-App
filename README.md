@@ -1,7 +1,16 @@
-# MotionLyn (App) · v0.5.16 beta
+# MotionLyn (App) · v0.5.18 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.18
+- Celah **Mati**: efek sebelum Tiles/Ubin (mis. Mirror) dijalankan di ruang-layer, jadi ubin tidak bolong saat layer berputar.
+- Impor AM: kurva `reverse elastic` / `reverse bounce` dikenali.
+- versionName `0.5.18 beta`, versionCode `518`.
+
+## Yang baru di v0.5.17
+- Celah **Mati**: efek Tiles dijalankan lebih dulu di ruang-layer, jadi layer berputar tidak meninggalkan sudut kosong.
+- versionName `0.5.17 beta`, versionCode `517`.
 
 ## Yang baru di v0.5.16
 - Impor AM: efek bayangan internal (`internal.shadow`) kini menjadi pengaturan **Bayangan** layer (aktif).

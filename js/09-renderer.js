@@ -84,6 +84,15 @@ const paintBox = (ctx, L) => {
   ctx.fillStyle = f; ctx.fillRect(-w / 2, -h / 2, w, h);
 };
 
+/* v0.5.13: isi gradasi bentuk (linear / radial / putar) dan alfa warna isi */
+const rgbaOf = (hex, a) => { if (a == null || a >= 1) return hex; const n = parseInt(String(hex).slice(1), 16) || 0; return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; };
+const gradOf = (ctx, g, w, h) => {
+  const sx = (g.s[0] - .5) * w, sy = (g.s[1] - .5) * h, ex = (g.e[0] - .5) * w, ey = (g.e[1] - .5) * h;
+  const q = g.kind === 'radial' ? ctx.createRadialGradient(sx, sy, 0, sx, sy, Math.hypot(ex - sx, ey - sy) || 1)
+    : g.kind === 'sweep' && ctx.createConicGradient ? ctx.createConicGradient(Math.atan2(ey - sy, ex - sx), sx, sy) : ctx.createLinearGradient(sx, sy, ex, ey);
+  q.addColorStop(0, rgbaOf(g.c1, g.a1)); q.addColorStop(1, rgbaOf(g.c2, g.a2)); return q;
+};
+
 ML.Renderer = class {
   constructor(fx) { this.fx = fx || new ML.FX(); this.ownFx = !fx; this.lc = mkCv(); this.ac = mkCv(); this.maxSamples = 6; }
   dispose() { if (this.ownFx) this.fx.dispose(); if (this.sr) this.sr.dispose(); }
@@ -307,7 +316,7 @@ ML.Renderer = class {
             ctx.save(); ctx.clip(p); ctx.drawImage(im, -dw / 2 + (fm.ox || 0), -dh / 2 + (fm.oy || 0), dw, dh); ctx.restore(); drawn = true;
           } catch (e) { try { ctx.restore(); } catch (x) { /* abaikan */ } }
         }
-        if (!drawn) { ctx.fillStyle = sh.fill; ctx.fill(p); }
+        if (!drawn) { const gr = sh.grad && sh.grad.on; ctx.save(); if (!gr && sh.fillA != null) ctx.globalAlpha *= sh.fillA; ctx.fillStyle = gr ? gradOf(ctx, sh.grad, L.bw, L.bh) : sh.fill; ctx.fill(p); ctx.restore(); }
       }
       if (sh.strokeW > 0 && !(opt && opt.fillBox)) { ctx.lineWidth = sh.strokeW; ctx.strokeStyle = sh.strokeColor; ctx.lineJoin = 'round'; ctx.stroke(p); }
     }

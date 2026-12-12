@@ -193,6 +193,11 @@ ML.snapBox = L => {
 
 /** v0.5.11: ukuran bentuk bisa di-keyframe (L.p.sw / L.p.sh). Ada keyframe: bw/bh mengikuti waktu t; tanpa keyframe: slider dan tarik di layar tetap sinkron. */
 ML.sizeAt = (L, t) => {
+  const sh = L.shape;
+  if (sh && sh.am && sh.amA) for (const id in sh.amA) {
+    const a = sh.amA[id], v = a.map(x => x.k && x.k.length ? ML.evalAnim(x, t - L.start) : x.v);
+    sh.am.p[id] = a.length === 2 ? { x: v[0], y: v[1] } : v[0];
+  }
   for (const [k, d] of [['sw', 'bw'], ['sh', 'bh']]) {
     const a = L.p && L.p[k]; if (!a) continue;
     if (a.k && a.k.length) L[d] = Math.max(1, ML.evalAnim(a, t - L.start));

@@ -51,8 +51,8 @@ ML.amShapeRows = (L, plain, h, rebuild) => {
   if (ML.editVer() !== 'am' || !Object.keys(ML.AM_SHAPES).length) return null;
   const s = L.shape, rows = [h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Bentuk AM' }),
     h('div', { class: 'grp' }, h('button', { class: 'btn soft', style: 'width:auto;margin:0 6px 0 0;padding:0 12px', text: s.am ? ML.AM_SHAPES[s.am.id].name : 'Pilih…', onclick: () => ML.sheet('Bentuk AM', (b, close) => {
-      b.append(h('button', { class: 'row-btn', text: 'Bentuk standar', onclick: () => { s.am = null; close(); rebuild(); } }),
-        ...Object.values(ML.AM_SHAPES).map(d => h('button', { class: 'row-btn' + (s.am && s.am.id === d.key ? ' on' : ''), text: d.name, onclick: () => { s.am = { id: d.key, p: defaults(d) }; close(); rebuild(); } })));
+      b.append(h('button', { class: 'row-btn', text: 'Bentuk standar', onclick: () => { s.am = null; s.amA = null; close(); rebuild(); } }),
+        ...Object.values(ML.AM_SHAPES).map(d => h('button', { class: 'row-btn' + (s.am && s.am.id === d.key ? ' on' : ''), text: d.name, onclick: () => { s.am = { id: d.key, p: defaults(d) }; s.amA = null; close(); rebuild(); } })));
     }) })))];
   if (s.am && ML.AM_SHAPES[s.am.id]) ML.AM_SHAPES[s.am.id].params.forEach(p => {
     if (p.pt) { rows.push(plain(p.id + ' X', () => s.am.p[p.id].x, v => { s.am.p[p.id].x = Math.max(1, v); }, 1, 2000), plain(p.id + ' Y', () => s.am.p[p.id].y, v => { s.am.p[p.id].y = Math.max(1, v); }, 1, 2000)); }

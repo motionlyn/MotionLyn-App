@@ -513,8 +513,17 @@ ML.importAMXML = async files => {
       const fc = [...el.children].find(c => c.nodeName === 'fillColor'), c = fc ? parseColor(fc.getAttribute('value')) : { r: 255, g: 255, b: 255, a: 255 };
       const sRaw = (el.getAttribute('s') || '.rect').replace(/^\./, ''), kind = AM_TO_SHAPE[sRaw];
       Ly.shape = { kind: miss && !keepShape ? 'rect' : kind || 'rect', fill: miss ? '#555555' : hexOf(c), radius: 0, strokeW: 0, strokeColor: '#ffffff' };
+      if (c.a < 255) Ly.shape.fillA = c.a / 255; // alfa warna isi
+      const gEl = ft === 'gradient' && [...el.children].find(k => k.nodeName === 'gradient');
+      if (gEl) { const g1 = parseColor(gEl.getAttribute('startColor')), g2 = parseColor(gEl.getAttribute('endColor')), sp = nums(gEl.getAttribute('start')), ep = nums(gEl.getAttribute('end')), ty = gEl.getAttribute('type') || 'linear';
+        Ly.shape.grad = { on: true, kind: ty === 'radial' ? 'radial' : /sweep|conic|angular/.test(ty) ? 'sweep' : 'linear', c1: hexOf(g1), c2: hexOf(g2), a1: g1.a / 255, a2: g2.a / 255, s: sp.length > 1 ? sp : [0, 0], e: ep.length > 1 ? ep : [1, 1] }; }
       if (keepShape && it) { const mf0 = el.getAttribute('mediaFillMode') || 'fill'; Ly.shape.fillMedia = { mediaId: it.id, mode: mf0 === 'fit' || mf0 === 'stretch' ? mf0 : 'fill' }; }
-      if ((!miss || keepShape) && !kind) { if (ML.AM_SHAPES && ML.AM_SHAPES[sRaw]) { const d = ML.AM_SHAPES[sRaw], p = {}; d.params.forEach(q => { p[q.id] = q.pt ? { x: q.def.x, y: q.def.y } : q.def; }); Ly.shape.am = { id: sRaw, p }; } else rep.shapeUnknown++; }
+      if ((!miss || keepShape) && !kind) { if (ML.AM_SHAPES && ML.AM_SHAPES[sRaw]) { const d = ML.AM_SHAPES[sRaw], p = {}; d.params.forEach(q => { p[q.id] = q.pt ? { x: q.def.x, y: q.def.y } : q.def; }); Ly.shape.am = { id: sRaw, p };
+        const pe = n => [...el.children].find(c => c.nodeName === 'property' && c.getAttribute('name') === n); // nilai + keyframe parameter bentuk AM
+        d.params.forEach(q => { const e = pe(q.id); if (!e) return;
+          const a = q.pt ? animIn(e, dur, vec, 2, [q.def.x, q.def.y]) : animIn(e, dur, one, 1, [q.def]);
+          p[q.id] = q.pt ? { x: a[0].v, y: a[1].v } : a[0].v;
+          if (a.some(x => x.k && x.k.length)) (Ly.shape.amA = Ly.shape.amA || {})[q.id] = a; }); } else rep.shapeUnknown++; }
       if (miss) {
         const file = phInfo.file || baseName(phUri), kd = kindOfInfo(phInfo, file, phHint);
         Ly.name = '⚠ ' + label;

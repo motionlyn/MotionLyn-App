@@ -34,6 +34,7 @@ ML.Panels = function (E) {
     sync(); return h('div', { class: 'prow' }, h('span', { class: 'plab', text: label }), sl, num, h('i', { class: 'kfb ph' }));
   };
   /** baris parameter: slider + angka + tombol keyframe */
+  let eTab = 'size'; // tab aktif di Edit Bentuk
   function paramRow(L, anim, d, label, ck, after) {
     const lt = () => ltOf(L), eps = () => E.eps(), dec = (d.step || 1) < 1 ? 2 : 0;
     const row = h('div', { class: 'prow' });
@@ -334,10 +335,15 @@ ML.Panels = function (E) {
           const setFm = it2 => { if (it2.kind !== 'image') { ML.toast('Pilih foto (bukan video/audio)'); return; } E.cp(); s.fillMedia = { mediaId: it2.id, mode: (s.fillMedia && s.fillMedia.mode) || 'fill' }; s.noFill = false; E.changed(true); if (ST.panel) rebuild(); ML.toast('Bentuk diisi foto'); };
           const fromDevice = async () => { if (!E.guard(L)) return; const fs = await ML.pickFiles('image/*', false); if (!fs[0]) return; try { setFm(await ML.media.importFile(proj, fs[0])); } catch (e) { ML.toast(e.message, 3500); } };
           const fromProject = () => { const its = [...ML.media.items.values()].filter(q => q.kind === 'image'); ML.sheet('Foto di proyek ini', (body, close) => { if (!its.length) { body.append(h('p', { class: 'empty', text: 'Belum ada foto di proyek ini. Pilih dari perangkat.' })); return; } const grid = h('div', { class: 'mgrid' }); its.forEach(q => { const th = h('div', { class: 'mth' }); th.style.backgroundImage = 'url(' + q.url + ')'; grid.append(h('button', { class: 'mitem', onclick: () => { close(); setFm(q); } }, th, h('span', { text: q.name }))); }); body.append(grid); }); };
+          main.append(sec('Gradasi'), toggleChips([[false, 'Mati'], [true, 'Hidup']], () => !!(s.grad && s.grad.on), v => {
+            if (v) { s.grad = Object.assign({ kind: 'linear', c1: '#000000', c2: '#ffffff', s: [0, 0], e: [1, 1] }, s.grad, { on: true }); s.noFill = false; } else if (s.grad) s.grad.on = false;
+            setTimeout(rebuild);
+          }), ...(s.grad && s.grad.on ? [toggleChips([['linear', 'Linear'], ['radial', 'Radial'], ['sweep', 'Putar']], () => s.grad.kind, v => { s.grad.kind = v; }),
+            sec('Warna awal'), inlineColor(() => s.grad.c1, c => { s.grad.c1 = c; s.grad.a1 = undefined; }), sec('Warna akhir'), inlineColor(() => s.grad.c2, c => { s.grad.c2 = c; s.grad.a2 = undefined; })] : []));
           main.append(sec('Isi dengan foto'), h('div', { class: 'minfo' }, h('b', { text: fm ? (fit ? fit.name : '(foto hilang)') : 'Belum ada foto: bentuk berisi warna' }), h('small', { text: 'Bentuk tidak berubah, foto dipotong mengikuti bentuk' })),
             h('div', { class: 'btn-row left' }, h('button', { class: 'btn soft', html: I('import') + '<span>Dari perangkat</span>', onclick: fromDevice }), h('button', { class: 'btn soft', html: I('film') + '<span>Dari media proyek</span>', onclick: fromProject })),
-            fm ? toggleChips([['fill', 'Isi'], ['fit', 'Sesuaikan'], ['stretch', 'Regangkan']], () => s.fillMedia.mode || 'fill', v => { s.fillMedia.mode = v; }) : null,
-            fm ? h('button', { class: 'btn soft', text: 'Hapus foto (kembali ke warna)', onclick: () => { E.cp(); delete s.fillMedia; E.changed(true); if (ST.panel) rebuild(); } }) : null);
+            ...(fm ? [toggleChips([['fill', 'Isi'], ['fit', 'Sesuaikan'], ['stretch', 'Regangkan']], () => s.fillMedia.mode || 'fill', v => { s.fillMedia.mode = v; }),
+              h('button', { class: 'btn soft', text: 'Hapus foto (kembali ke warna)', onclick: () => { E.cp(); delete s.fillMedia; E.changed(true); if (ST.panel) rebuild(); } })] : []));
         } else if (L.type === 'text') {
           const t = L.text;
           main.append(sec('Warna teks'), inlineColor(() => t.color, c => { t.color = c; t.noFill = false; }),
@@ -362,8 +368,14 @@ ML.Panels = function (E) {
       });
     },
     edit(L) {
+      const s0 = L.shape, tabOk = t => t[0] === eTab;
       const sizes = () => { if (!L.p.sw) { L.p.sw = ML.A(L.bw); L.p.sh = ML.A(L.bh); } ML.sizeAt(L, ML.player.t); return [L.p.sw, L.p.sh]; };
-      frame(L, L.type === 'shape' ? sizes : null, main => {
+      const amP = () => ML.AM_SHAPES && s0 && s0.am && ML.AM_SHAPES[s0.am.id] ? ML.AM_SHAPES[s0.am.id].params : [];
+      const amAnims = id => { const q = amP().find(x => x.id === id), v = s0.am.p[id]; s0.amA = s0.amA || {}; if (!s0.amA[id]) s0.amA[id] = q.pt ? [ML.A(v.x), ML.A(v.y)] : [ML.A(v)]; return s0.amA[id]; };
+      const tabs = L.type !== 'shape' ? [] : [...(s0.am ? [] : [['kind', 'Jenis']]), ['size', 'Ukuran'], ...(s0.am ? [] : [['round', 'Sudut']]), ...(ML.amShapeRows(L, plain, h, rebuild) ? [['amsel', 'Bentuk AM']] : []), ...amP().map(q => ['am_' + q.id, q.id])];
+      if (!tabs.some(tabOk)) eTab = 'size';
+      const group = () => eTab === 'size' ? sizes() : eTab.startsWith('am_') && s0.am ? amAnims(eTab.slice(3)) : [];
+      frame(L, L.type === 'shape' ? group : null, main => {
         if (L.type === 'text') {
           const t = L.text, ta = h('textarea', { class: 'txt', rows: 2, oninput: () => { E.cp('txt'); t.text = ta.value; L.name = (ta.value.split('\n')[0] || 'Teks').slice(0, 24); E.changed(); } });
           ta.value = t.text;
@@ -372,10 +384,14 @@ ML.Panels = function (E) {
             h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Gaya' }), h('div', { class: 'grp' }, toggleChips([[1, 'Tebal'], [0, 'Normal']], () => t.bold ? 1 : 0, v => { t.bold = !!v; }), toggleChips([[1, 'Miring'], [0, 'Tegak']], () => t.italic ? 1 : 0, v => { t.italic = !!v; }))),
             h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Rata' }), toggleChips([['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']], () => t.align, v => { t.align = v; })));
         } else if (L.type === 'shape') {
-          const s = L.shape;
-          main.append(h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Jenis' }), toggleChips([['rect', 'Persegi'], ['ellipse', 'Lingkaran'], ['triangle', 'Segitiga'], ['star', 'Bintang']], () => s.kind, v => { s.kind = v; })),
-            paramRow(L, sizes()[0], { min: 1, max: proj.w * 2, step: 1 }, 'Lebar', 'sw' + L.id), paramRow(L, sizes()[1], { min: 1, max: proj.h * 2, step: 1 }, 'Tinggi', 'sh' + L.id),
-            plain('Sudut bulat', () => s.radius, v => { s.radius = Math.max(0, v); }, 0, Math.round(Math.min(L.bw, L.bh) / 2)), ...(ML.amShapeRows(L, plain, h, rebuild) || []));
+          const s = L.shape, am = eTab.startsWith('am_') ? amP().find(q => 'am_' + q.id === eTab) : null;
+          main.append(h('div', { class: 'chips sm' }, tabs.map(([id, l]) => h('button', { class: 'chip' + (eTab === id ? ' on' : ''), text: l, onclick: () => { eTab = id; rebuild(); } }))));
+          if (eTab === 'kind') main.append(toggleChips([['rect', 'Persegi'], ['ellipse', 'Lingkaran'], ['triangle', 'Segitiga'], ['star', 'Bintang']], () => s.kind, v => { s.kind = v; }));
+          else if (eTab === 'size') main.append(paramRow(L, sizes()[0], { min: 1, max: proj.w * 2, step: 1 }, 'Lebar', 'sw' + L.id), paramRow(L, sizes()[1], { min: 1, max: proj.h * 2, step: 1 }, 'Tinggi', 'sh' + L.id));
+          else if (eTab === 'round') main.append(plain('Sudut bulat', () => s.radius, v => { s.radius = Math.max(0, v); }, 0, Math.round(Math.min(L.bw, L.bh) / 2)));
+          else if (eTab === 'amsel') main.append(ML.amShapeRows(L, plain, h, rebuild)[0]);
+          else if (am) { const an = amAnims(am.id), rng = { min: am.pt ? -4000 : am.min, max: am.pt ? 4000 : am.max, step: 1 };
+            an.forEach((a, i) => main.append(paramRow(L, a, rng, am.pt ? (i ? 'Y' : 'X') : am.id, 'am' + am.id + i + L.id, v => { if (am.pt) s.am.p[am.id][i ? 'y' : 'x'] = v; else s.am.p[am.id] = v; }))); }
         }
       });
     },

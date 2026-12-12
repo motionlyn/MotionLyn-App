@@ -1,7 +1,17 @@
-# MotionLyn (App) · v0.5.11 beta
+# MotionLyn (App) · v0.5.13 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.13
+- Color & Fill bentuk: **Gradasi** (linear / radial / putar). Impor AM membaca `<gradient>` dan alfa warna isi.
+- Perbaikan tulisan "nullnull" di panel Color & Fill.
+- versionName `0.5.13 beta`, versionCode `513`.
+
+## Yang baru di v0.5.12
+- Edit Bentuk dibuat ringkas: satu baris tab (Ukuran, Sudut, parameter bentuk AM), hanya parameter terpilih yang tampil.
+- Impor AM: nilai dan keyframe parameter bentuk AM (mis. Wideline: start, end, lineWidth) kini terbaca, jadi geraknya ikut.
+- versionName `0.5.12 beta`, versionCode `512`.
 
 ## Yang baru di v0.5.11
 - **Edit Bentuk**: Lebar dan Tinggi bisa di-keyframe dan diberi kurva.

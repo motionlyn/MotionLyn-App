@@ -139,6 +139,15 @@ ML.Renderer = class {
     geo.ls = cv; geo.lsT = [geo.T[0] - (A[0] * ax + A[2] * ay), geo.T[1] - (A[1] * ax + A[3] * ay)];
   }
 
+  /** jalankan efek `pre` pada kanvas ruang-layer (geo.ls) sebelum efek ubin membacanya */
+  lsPrefix(L, lt, pre, geo) {
+    const cv = geo.ls; if (!cv || !(cv.width > 1)) return;
+    const g2 = Object.assign({}, geo, { A: [cv.width / Math.abs(L.bw), 0, 0, cv.height / Math.abs(L.bh)], T: [cv.width / 2, cv.height / 2], ls: null, lsOn: false, fp: null, gap: null });
+    if (geo.Lz) g2.Lz = [Math.abs(L.bw), Math.abs(L.bh)];
+    const res = this.fx.run(cv, cv, pre.map(e => ({ type: e.type, vals: this.vals(e, lt) })), lt, g2), tx = cv.getContext('2d');
+    tx.setTransform(1, 0, 0, 1, 0, 0); tx.globalCompositeOperation = 'copy'; tx.drawImage(res, 0, 0); tx.globalCompositeOperation = 'source-over';
+  }
+
   vals(e, lt) { const o = {}; for (const k in e.p) o[k] = ML.evalAnim(e.p[k], lt); return o; }
 
   /** celah mati: efek dijalankan dengan pengambilan piksel yang memantul di tepi layer, lalu hasilnya dipotong sesuai bentuk asli layer */
@@ -206,10 +215,12 @@ ML.Renderer = class {
           const lc = this.lc.getContext('2d');
           lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, W, H);
           this.content(lc, proj, L, ltt, s);
-          const passes = chain.map((e, i) => ({ type: e.type, vals: this.vals(e, ltt), gap: sp >= 0 && i > sp && ML.gapFx(e.type) }));
+          let pre = []; // v0.5.18 Celah mati: efek sebelum Tiles/Ubin dijalankan di ruang-layer (seperti AM), jadi ubin menutup layar walau layer berputar / keluar kanvas
+          if (!L.gap && !L.k3 && chain.length > 1) { const j = chain.findIndex(e => ML.FXDEF[e.type].layerSpace); if (j > 0) pre = chain.splice(0, j); }
+          const pj = pre.length, passes = chain.map((e, i) => ({ type: e.type, vals: this.vals(e, ltt), gap: sp >= 0 && i + pj > sp && ML.gapFx(e.type) }));
           const geo = this.fxGeo(L, tt, s), d0 = ML.FXDEF[chain[0].type];
           if (sp >= 0) geo.fp = screenFp(W, H);
-          if (d0.layerSpace && !L.k3) this.layerSpaceSrc(proj, L, ltt, s, passes[0].vals, geo);
+          if (d0.layerSpace && !L.k3) { this.layerSpaceSrc(proj, L, ltt, s, passes[0].vals, geo); if (pj) this.lsPrefix(L, ltt, pre, geo); }
           out.drawImage(this.fx.run(this.lc, target, passes, ltt, geo), 0, 0);
         }
       } finally { ML.fxAdj = null; ML.fxCtx = null; }

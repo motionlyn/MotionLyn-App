@@ -34,12 +34,13 @@ function easeToBezier(e) {
 const bzn = v => (Number.isInteger(+v) ? (+v).toFixed(1) : String(+(+v).toFixed(8)));
 /* kurva lanjutan AM ("cyclic 0.33 0 0.5 0 0", dst.) -> nama easing MotionLyn; hanya parameter pertama yang dipakai (periode / jumlah langkah) */
 const parseAdv = s => {
-  const m = /^(?:local\s+)?(cyclic|steps|elastic ?steps|elasticsteps|random|bounce|elastic)\b\s*(.*)$/i.exec(String(s || '').trim()); if (!m) return null;
+  const m = /^(?:local\s+)?(reverse\s+)?(cyclic|steps|elastic ?steps|elasticsteps|random|bounce|elastic)\b\s*(.*)$/i.exec(String(s || '').trim()); if (!m) return null;
+  const rev = !!m[1]; m.splice(1, 1);
   const k = m[1].toLowerCase().replace(' ', ''), x = +(m[2].split(/\s+/)[0]), n = x > 0 && x < 1 ? 1 / x : x;
   if (k === 'cyclic') return 'Cyclic ' + (n >= 1 ? Math.round(n) : 3);
   if (k === 'steps') return 'Steps ' + (n >= 2 ? Math.round(n) : 4);
   if (k === 'elasticsteps') return 'Elastic Steps ' + (n >= 2 ? Math.round(n) : 4);
-  return k === 'random' ? 'Acak 1' : k === 'bounce' ? 'Bounce Out' : 'Elastic Out';
+  return k === 'random' ? 'Acak 1' : k === 'bounce' ? (rev ? 'Bounce In' : 'Bounce Out') : (rev ? 'Elastic In' : 'Elastic Out');
 };
 const bezStr = b => 'cubicBezier ' + b.map(bzn).join(' ');
 const parseBez = s => { const m = /^(?:local\s+)?cubicBezier\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/.exec(String(s || '').trim()); return m && m.slice(1).every(x => isFinite(+x)) ? [+m[1], +m[2], +m[3], +m[4]] : null; };

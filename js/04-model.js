@@ -42,6 +42,12 @@ ML.A = v => ({ v, k: [] });
 /* easing bernama; "Nama@a" = sisa kurva setelah titik a (dipakai saat layer dipotong supaya kurva tetap nyambung) */
 /** v0.5.14: kurva lanjutan ala AM: Cyclic (gelombang), Steps (tangga), Elastic Steps (tangga memantul), Acak (acak terkendali). "Nama N": N = jumlah siklus / anak tangga / bibit acak */
 ML.easeAdv = name => {
+  const ae = /^AElastic:([\d.]+):([\d.]+)(:r)?$/.exec(name); // elastic AM: p1 = posisi puncak pertama, p3 = besar lonjakan pertama; ":r" = reverse
+  if (ae) {
+    const p1 = Math.max(0.02, Math.min(0.9, +ae[1])), p3 = Math.max(0.01, Math.min(0.95, +ae[2])), w = Math.PI / p1, k = -Math.log(p3) / p1;
+    const f = u => u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.exp(-k * u) * Math.cos(w * u) * (1 - u * u * u);
+    return ae[3] ? u => 1 - f(1 - u) : f;
+  }
   const m = /^(Cyclic|Steps|Elastic Steps|Acak)(?:[: ](\d+(?:\.\d+)?))?$/.exec(name); if (!m) return null;
   const n = m[2] ? +m[2] : { Cyclic: 3, Steps: 4, 'Elastic Steps': 4, Acak: 1 }[m[1]], s = Math.max(2, Math.round(n));
   const eo = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3));

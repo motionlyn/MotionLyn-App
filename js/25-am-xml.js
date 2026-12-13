@@ -40,6 +40,8 @@ const parseAdv = s => {
   if (k === 'cyclic') return 'Cyclic ' + (n >= 1 ? Math.round(n) : 3);
   if (k === 'steps') return 'Steps ' + (n >= 2 ? Math.round(n) : 4);
   if (k === 'elasticsteps') return 'Elastic Steps ' + (n >= 2 ? Math.round(n) : 4);
+  const ps = m[2].trim().split(/\s+/).map(Number);
+  if (k === 'elastic' && ps.length >= 3 && ps[0] > 0 && ps[2] > 0) return 'AElastic:' + ps[0] + ':' + ps[2] + (rev ? ':r' : '');
   return k === 'random' ? 'Acak 1' : k === 'bounce' ? (rev ? 'Bounce In' : 'Bounce Out') : (rev ? 'Elastic In' : 'Elastic Out');
 };
 const bezStr = b => 'cubicBezier ' + b.map(bzn).join(' ');

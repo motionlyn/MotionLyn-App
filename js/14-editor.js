@@ -181,7 +181,10 @@ ML.Editor = function (proj) {
   /* ================= timeline ================= */
   const esc = s => s;
   function positionInner() { inner.style.transform = 'translateX(' + (lanes.clientWidth / 2 - P.t * ST.pps) + 'px)'; }
+  /** v0.5.20: saat panel properti terbuka (Posisi, Skala, Rotasi, dst.), timeline hanya menampilkan keyframe properti itu */
+  const kfFocus = L => ST.panel && ST.kfFocus && ST.kfFocus.L === L ? ST.kfFocus.anims : null;
   function kfTimes(L) {
+    const f = kfFocus(L); if (f) { const s = new Set(); f.forEach(a => a.k.forEach(k => s.add(Math.round(k.t * 1000) / 1000))); return [...s]; }
     const s = new Set(), add = a => a.k.forEach(k => s.add(Math.round(k.t * 1000) / 1000));
     Object.values(L.p).forEach(add); L.fx.forEach(e => Object.values(e.p).forEach(add)); return [...s];
   }
@@ -226,7 +229,7 @@ ML.Editor = function (proj) {
     if (on && !L.locked) clip.append(h('i', { class: 'hdl l' }), h('i', { class: 'hdl r' }));
     if (on && !L.locked && (L.type === 'image' || L.type === 'video' || L.type === 'audio') && L.dur * pps >= 110) clip.append(h('button', { class: 'clip-act', title: 'Ganti media', html: I('swap') + '<span>Ganti</span>', onclick: e => { e.stopPropagation(); PN.replaceSheet(L); } }));
     if (on && L.type === 'group' && L.dur * pps >= 70) clip.append(h('button', { class: 'clip-act', title: 'Buka grup', html: I('layers') + '<span>Buka</span>', onclick: e => { e.stopPropagation(); openGroup(L.id); } }));
-    if (on) kfTimes(L).forEach(t => { const d = h('i', { class: 'kfd', html: I('diamond'), style: { left: t * pps - 6 + 'px' } }); d.dataset.t = t; clip.append(d); });
+    if (on) kfTimes(L).forEach(t => { const foc = !!kfFocus(L), d = h('i', { class: 'kfd' + (foc ? ' kff' : ''), html: I('diamond'), style: { left: t * pps - (foc ? 5 : 6) + 'px' } }); d.dataset.t = t; clip.append(d); });
     return h('div', { class: 'row' }, clip);
   }
   function drawWave(c, pk, L, it) {
@@ -287,6 +290,10 @@ ML.Editor = function (proj) {
     if (tp.size === 2) { const [a, b] = [...tp.values()]; drag = { mode: 'zoom', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, pps0: ST.pps }; return; }
     const clip = e.target.closest('.clip'), L = clip && proj.layers.find(l => l.id === clip.dataset.id);
     drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: P.t, moved: false, L, mode: 'scrub', onRuler: e.target === ruler, kfd: e.target.closest('.kfd') };
+    if (drag.kfd && drag.kfd.classList.contains('kff') && L && !L.locked) { // geser keyframe properti
+      const kt = +drag.kfd.dataset.t; drag.mode = 'kfmove'; drag.kt = kt;
+      drag.keys = kfFocus(L).flatMap(a => a.k.filter(k => Math.abs(k.t - kt) < 0.0006).map(k => ({ a, k })));
+    }
     if (L && L.id === ST.sel && !L.locked && !drag.kfd) {
       drag.mode = e.target.classList.contains('hdl') ? (e.target.classList.contains('l') ? 'trimL' : 'trimR') : 'move';
       drag.s0 = L.start; drag.d0 = L.dur; drag.tr0 = L.trimIn;
@@ -305,6 +312,11 @@ ML.Editor = function (proj) {
     if (!drag.moved) { drag.moved = true; if (drag.mode === 'scrub' && P.playing) P.pause(); }
     const L = drag.L, d = dx / ST.pps;
     if (drag.mode === 'scrub') P.seek(drag.t0 - d);
+    else if (drag.mode === 'kfmove') {
+      cp('kf' + L.id); const nt = clamp(Math.round((drag.kt + d) * 100) / 100, 0, L.dur);
+      drag.keys.forEach(({ a, k }) => { k.t = nt; }); drag.keys.forEach(({ a }) => a.k.sort((p, q) => p.t - q.t));
+      drag.kfd.style.left = nt * ST.pps - 5 + 'px'; drag.kfd.dataset.t = nt; draw(); scheduleSave();
+    }
     else if (drag.mode === 'move') { cp('mv' + L.id); L.start = Math.max(0, snapMove(L, Math.max(0, drag.s0 + d)));  buildLanes(); P.syncMedia(false); draw(); scheduleSave(); }
     else if (drag.mode === 'trimL') {
       cp('tl' + L.id);

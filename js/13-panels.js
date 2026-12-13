@@ -249,6 +249,8 @@ ML.Panels = function (E) {
   /* ================= kerangka panel (rail + isi) ================= */
   function frame(L, groupFn, buildMain, right) {
     const pf = E.pframe, group = () => (groupFn ? groupFn() : []).filter(Boolean);
+    { const anims = group(), sig = L.id + '|' + anims.map(a => a.k.map(k => k.t).join(',')).join(';'); // keyframe properti aktif tampil di timeline
+      ST.kfFocus = anims.length ? { L, anims } : null; if (ST.kfSig !== sig) { ST.kfSig = sig; setTimeout(() => E.buildLanes()); } }
     const rbtn = (ic, title, fn) => h('button', { class: 'rbtn', title, 'aria-label': title, html: I(ic), onclick: fn });
     const dia = rbtn('diamondPlus', 'Keyframe', () => toggleGroupKey(L, group()));
     const crv = rbtn('curveBox', 'Kurva animasi', () => {

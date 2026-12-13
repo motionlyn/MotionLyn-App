@@ -1,7 +1,15 @@
-# MotionLyn (App) · v0.5.18 beta
+# MotionLyn (App) · v0.5.20 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.20
+- Timeline menampilkan keyframe **per properti** (Posisi, Skala, Rotasi, dst.) saat panelnya terbuka: kecil, transparan, di tengah klip, dan bisa digeser.
+- versionName `0.5.20 beta`, versionCode `520`.
+
+## Yang baru di v0.5.19
+- Impor AM: kurva `elastic` / `reverse elastic` kini memakai parameter dari XML (puncak pertama dan besar lonjakan), bukan Elastic bawaan.
+- versionName `0.5.19 beta`, versionCode `519`.
 
 ## Yang baru di v0.5.18
 - Celah **Mati**: efek sebelum Tiles/Ubin (mis. Mirror) dijalankan di ruang-layer, jadi ubin tidak bolong saat layer berputar.

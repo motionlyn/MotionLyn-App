@@ -170,6 +170,26 @@ ML.Panels = function (E) {
   }
   const PRE_CURVE = [['Linear', [0, 0, 1, 1]], ['Mudah masuk', [0.42, 0, 1, 1]], ['Mudah keluar', [0, 0, 0.58, 1]], ['Masuk-keluar', [0.42, 0, 0.58, 1]], ['Overshoot', [0.34, 1.56, 0.64, 1]], ['Cepat-lambat', [0.05, 0.85, 0.15, 1]]];
 
+  /** titik tarik tiap keluarga kurva: {x, y} di grafik dan upd(x, y) -> parameter baru */
+  function famHandles(k) {
+    const c = famOf(k.e); if (!c) return null; const id = c.f[0], p = c.p, cl = ML.clamp;
+    let hs = [];
+    if (id === 'elastic') hs = [{ x: p[0], y: 1 + p[1], upd: (x, y) => [cl(Math.round(x * 100) / 100, 0.1, 0.6), cl(Math.round((y - 1) * 100) / 100, 0.05, 0.9)] }];
+    else if (id === 'bounce') { const n = Math.round(p[0]), d = p[1]; let tot = 1; for (let i = 1; i <= n; i++) tot += 2 * Math.pow(d, i / 2); hs = [{ x: (1 + Math.sqrt(d)) / tot, y: 1 - d, upd: (x, y) => [p[0], cl(Math.round((1 - y) * 100) / 100, 0.2, 0.8)] }]; }
+    else if (id === 'cyclic') hs = [{ x: 1 / (2 * (Math.floor(p[0]) + 0.5)), y: 1, upd: x => [cl(Math.round((1 / (2 * Math.max(x, 0.04)) - 0.5) * 2) / 2, 1, 12)] }];
+    else if (id === 'steps' || id === 'esteps') hs = [{ x: 1 / Math.max(2, p[0]), y: 1 / (Math.max(2, p[0]) - 1), upd: x => [cl(Math.round(1 / Math.max(x, 0.04)), 2, 20)] }];
+    else if (id === 'acak') hs = [{ x: 0.5, y: ML.easeNamed(k.e)(0.5), upd: x => [cl(Math.round(x * 59) + 1, 1, 60)] }];
+    if (c.r) hs = hs.map(o => ({ x: 1 - o.x, y: 1 - o.y, upd: (x, y) => o.upd(1 - x, 1 - y) }));
+    return { c, hs };
+  }
+  /** balik kurva (reverse): bezier -> titik dibalik, kurva lanjutan -> bendera :r, lainnya -> awalan rev: */
+  function flipEase(e) {
+    if (e === 'hold') return e;
+    if (e == null) return null;
+    if (Array.isArray(e)) return [1 - e[2], 1 - e[3], 1 - e[0], 1 - e[1]].map(v => Math.round(v * 100) / 100);
+    const c = famOf(e); if (c && c.f[5]) return c.f[3](c.p, !c.r);
+    return e.startsWith('rev:') ? e.slice(4) : 'rev:' + e;
+  }
   function curveEditor(k, onEdit, onPreset, S = 170) {
     const pad = 20, dpr = window.devicePixelRatio || 1;
     const c = h('canvas', { class: 'bz', width: S * dpr, height: S * dpr, style: { width: S + 'px', height: S + 'px' } });
@@ -185,26 +205,46 @@ ML.Panels = function (E) {
       else if (named()) { const f = ML.easeNamed(k.e); for (let i = 0; i <= 80; i++) { const u = i / 80; g[i ? 'lineTo' : 'moveTo'](X(u), Y(f(u))); } }
       else { const f = ML.cubic(e[0], e[1], e[2], e[3]); for (let i = 0; i <= 60; i++) { const u = i / 60; g[i ? 'lineTo' : 'moveTo'](X(u), Y(f(u))); } }
       g.stroke();
+      const fh = famHandles(k);
+      if (fh) fh.hs.forEach(o => { g.fillStyle = '#f6d55c'; g.beginPath(); g.arc(X(o.x), Y(o.y), 10, 0, 7); g.fill(); g.strokeStyle = 'rgba(246,213,92,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(o.x), Y(o.y)); g.lineTo(X(o.x), Y(Math.round(o.y) ? 1 : 0)); g.stroke(); });
       if (k.e !== 'hold' && !named()) {
         g.strokeStyle = '#b896bf'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(e[0]), Y(e[1])); g.moveTo(X(1), Y(1)); g.lineTo(X(e[2]), Y(e[3])); g.stroke();
         g.fillStyle = '#fff'; [[e[0], e[1]], [e[2], e[3]]].forEach(([x, y]) => { g.beginPath(); g.arc(X(x), Y(y), 8, 0, 7); g.fill(); });
       }
     }
-    let hd = -1;
+    let hd = -1, fi = -1;
     c.addEventListener('pointerdown', ev => {
+      const fh = famHandles(k);
+      if (fh) { c.setPointerCapture(ev.pointerId); const r = c.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top; fi = fh.hs.findIndex(o => Math.hypot(px - X(o.x), py - Y(o.y)) < 36); return; }
       if (k.e === 'hold' || named()) return; c.setPointerCapture(ev.pointerId);
       const r = c.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top, e = cur();
       const d0 = Math.hypot(px - X(e[0]), py - Y(e[1])), d1 = Math.hypot(px - X(e[2]), py - Y(e[3]));
       hd = Math.min(d0, d1) < 30 ? (d0 <= d1 ? 0 : 1) : -1;
     });
     c.addEventListener('pointermove', ev => {
+      if (fi >= 0) {
+        const fh = famHandles(k); if (!fh || !fh.hs[fi]) return; const r = c.getBoundingClientRect();
+        const x = clamp((ev.clientX - r.left - pad) / (S - 2 * pad), 0, 1), y = clamp(((S - pad - (ev.clientY - r.top)) / (S - 2 * pad)) * 2 - 0.5, -0.5, 1.5);
+        k.e = fh.c.f[3](fh.hs[fi].upd(x, y), fh.c.r); onEdit(); redraw(); onPreset(); return;
+      }
       if (hd < 0) return; const r = c.getBoundingClientRect();
       const x = clamp((ev.clientX - r.left - pad) / (S - 2 * pad), 0, 1), y = clamp(((S - pad - (ev.clientY - r.top)) / (S - 2 * pad)) * 2 - 0.5, -0.5, 1.5);
       const e = cur().slice(); e[hd * 2] = Math.round(x * 100) / 100; e[hd * 2 + 1] = Math.round(y * 100) / 100; k.e = e; onEdit(); redraw(); onPreset();
     });
-    c.addEventListener('pointerup', () => { hd = -1; });
+    c.addEventListener('pointerup', () => { hd = -1; fi = -1; });
     redraw(); return { el: c, redraw };
   }
+
+  /* v0.5.21: keluarga kurva parametrik ala AM (Elastic, Bounce, Cyclic, Steps, Elastic Steps, Acak); e = teks, mis. "AElastic:0.26:0.42:r" */
+  const FAMS = [
+    ['elastic', 'Elastic', /^AElastic:([\d.]+):([\d.]+)(:r)?$/, (p, r) => 'AElastic:' + p[0] + ':' + p[1] + (r ? ':r' : ''), [['Puncak pertama', 0.1, 0.6, 0.01, 0.26], ['Lonjakan', 0.05, 0.9, 0.01, 0.42]], true],
+    ['bounce', 'Bounce', /^ABounce:([\d.]+):([\d.]+)(:r)?$/, (p, r) => 'ABounce:' + p[0] + ':' + p[1] + (r ? ':r' : ''), [['Jumlah pantulan', 1, 8, 1, 4], ['Redaman', 0.2, 0.8, 0.01, 0.5]], true],
+    ['cyclic', 'Cyclic', /^Cyclic[: ]([\d.]+)$/, p => 'Cyclic ' + p[0], [['Siklus', 1, 12, 0.5, 3]], false],
+    ['steps', 'Steps', /^Steps[: ]([\d.]+)$/, p => 'Steps ' + p[0], [['Anak tangga', 2, 20, 1, 4]], false],
+    ['esteps', 'Elastic Steps', /^Elastic Steps[: ]([\d.]+)$/, p => 'Elastic Steps ' + p[0], [['Anak tangga', 2, 20, 1, 4]], false],
+    ['acak', 'Acak', /^Acak[: ]([\d.]+)$/, p => 'Acak ' + p[0], [['Bibit acak', 1, 60, 1, 1]], false]
+  ];
+  const famOf = e => { if (typeof e !== 'string') return null; for (const f of FAMS) { const m = f[2].exec(e); if (m) return { f, p: m.slice(1, 1 + f[4].length).map(Number), r: !!(f[5] && m[1 + f[4].length]) }; } return null; };
 
   /** editor kurva untuk semua parameter di grup panel (segmen yang dimulai di keyframe pada/ sebelum playhead) */
   function curveView(L, main, group) {
@@ -218,7 +258,7 @@ ML.Panels = function (E) {
     const ref = segs[0].a.k[segs[0].i], next = segs[0].a.k[segs[0].i + 1];
     const kp = { get e() { return ref.e; }, set e(v) { segs.forEach(s => { s.a.k[s.i].e = Array.isArray(v) ? v.slice() : v; }); } };
     const pre = h('div', { class: 'kfpre' });
-    const curve = curveEditor(kp, () => { E.cp('curve'); E.changed(); }, () => drawPre());
+    const curve = curveEditor(kp, () => { E.cp('curve'); E.changed(); }, () => { drawPre(); drawFam(); });
     /* presisi kurva: geser titik kontrol per 0,01 (tombol − / +, slider, atau ketik angka) */
     const prec = h('div', { class: 'kfprec', style: 'margin-top:8px' });
     const PL = ['Titik 1 · X', 'Titik 1 · Y', 'Titik 2 · X', 'Titik 2 · Y'], pin = [];
@@ -241,9 +281,23 @@ ML.Panels = function (E) {
         ...(ML.editVer() === 'am' ? Object.keys(ML.EASE).map(n => h('button', { class: 'chip' + (ref.e === n ? ' on' : ''), text: n, onclick: () => { E.cp(); kp.e = n; curve.redraw(); E.changed(); drawPre(); } })) : []));
       syncPrec();
     }
+    const fam = h('div', { class: 'kffam' });
+    function drawFam() {
+      const cur = famOf(ref.e), set = (f, p, r) => { kp.e = f[3](p, r); curve.redraw(); E.changed(); drawPre(); };
+      const chips = FAMS.map(f => h('button', { class: 'chip' + (cur && cur.f === f ? ' on' : ''), text: f[1], onclick: () => { E.cp(); set(f, f[4].map(q => q[4]), false); drawFam(); } }));
+      fam.replaceChildren(h('div', { class: 'psec', text: 'Jenis kurva lanjutan' }), h('button', { class: 'btn soft', html: I('swap') + '<span>Balik kurva</span>', onclick: () => { E.cp(); kp.e = flipEase(ref.e); curve.redraw(); E.changed(); drawPre(); drawFam(); } }), h('div', { class: 'chips sm' }, chips));
+      if (!cur) return;
+      cur.f[4].forEach((q, i) => {
+        const sl = h('input', { class: 'sld', type: 'range', min: q[1], max: q[2], step: q[3], value: cur.p[i], style: 'flex:1;min-width:0' }), nu = h('span', { class: 'plab', style: 'min-width:38px;text-align:right', text: String(cur.p[i]) });
+        sl.addEventListener('input', () => { const p = cur.p.slice(); p[i] = +sl.value; cur.p = p; nu.textContent = String(p[i]); E.cp('fam' + i); set(cur.f, p, cur.r); });
+        fam.append(h('div', { class: 'prow', style: 'gap:6px;align-items:center' }, h('span', { class: 'plab', style: 'min-width:92px;font-size:12px', text: q[0] }), sl, nu));
+      });
+      if (cur.f[5]) fam.append(h('button', { class: 'chip' + (cur.r ? ' on' : ''), text: 'Balik (reverse)', onclick: () => { E.cp(); set(cur.f, cur.p, !cur.r); drawFam(); } }));
+    }
+    drawFam();
     drawPre();
     main.append(h('div', { class: 'kfedit' }, curve.el, h('div', { class: 'kfside' },
-      h('div', { class: 'psec', text: 'Kurva ' + ML.fmt(L.start + ref.t, proj.fps) + ' → ' + ML.fmt(L.start + next.t, proj.fps) + (segs.length > 1 ? ' (' + segs.length + ' parameter)' : '') }), pre, prec, back)));
+      h('div', { class: 'psec', text: 'Kurva ' + ML.fmt(L.start + ref.t, proj.fps) + ' → ' + ML.fmt(L.start + next.t, proj.fps) + (segs.length > 1 ? ' (' + segs.length + ' parameter)' : '') }), pre, fam, prec, back)));
   }
 
   /* ================= kerangka panel (rail + isi) ================= */

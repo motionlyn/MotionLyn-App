@@ -42,6 +42,12 @@ ML.A = v => ({ v, k: [] });
 /* easing bernama; "Nama@a" = sisa kurva setelah titik a (dipakai saat layer dipotong supaya kurva tetap nyambung) */
 /** v0.5.14: kurva lanjutan ala AM: Cyclic (gelombang), Steps (tangga), Elastic Steps (tangga memantul), Acak (acak terkendali). "Nama N": N = jumlah siklus / anak tangga / bibit acak */
 ML.easeAdv = name => {
+  const ab = /^ABounce:([\d.]+):([\d.]+)(:r)?$/.exec(name); // pantulan: n = jumlah pantulan, d = redaman (0..1); ":r" = reverse
+  if (ab) {
+    const n = Math.max(1, Math.round(+ab[1])), d = Math.max(0.05, Math.min(0.95, +ab[2])); let total = 1; for (let i = 1; i <= n; i++) total += 2 * Math.pow(d, i / 2);
+    const f = u => { let s = Math.min(1, Math.max(0, u)) * total; if (s <= 1) return s * s; let c = 1; for (let i = 1; i <= n; i++) { const w = 2 * Math.pow(d, i / 2); if (s <= c + w || i === n) { const x = Math.min(2, (s - c) / Math.pow(d, i / 2)); return 1 - Math.pow(d, i) * (1 - (x - 1) * (x - 1)); } c += w; } return 1; };
+    return ab[3] ? u => 1 - f(1 - u) : f;
+  }
   const ae = /^AElastic:([\d.]+):([\d.]+)(:r)?$/.exec(name); // elastic AM: p1 = posisi puncak pertama, p3 = besar lonjakan pertama; ":r" = reverse
   if (ae) {
     const p1 = Math.max(0.02, Math.min(0.9, +ae[1])), p3 = Math.max(0.01, Math.min(0.95, +ae[2])), w = Math.PI / p1, k = -Math.log(p3) / p1;
@@ -88,6 +94,8 @@ ML.EASE = (() => {
   ['Cyclic 3', 'Cyclic 6', 'Steps 4', 'Steps 8', 'Elastic Steps 4', 'Acak 1'].forEach(k => { E[k] = ML.easeAdv(k); });
   return E;
 })();
+/** v0.5.22: awalan "rev:" membalik kurva apa pun (1 - f(1 - u)) */
+ML.easeNamed = (orig => e => { if (typeof e === 'string' && e.startsWith('rev:')) { const f = orig(e.slice(4)); return u => 1 - f(1 - u); } return orig(e); })(ML.easeNamed);
 ML.hermite = (a, b, m0, m1, h, u) => { const u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * h * m0 + (-2 * u3 + 3 * u2) * b + (u3 - u2) * h * m1; };
 ML.evalAnim = (a, t) => {
   const k = a.k;

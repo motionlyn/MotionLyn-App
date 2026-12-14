@@ -1,7 +1,15 @@
-# MotionLyn (App) · v0.5.20 beta
+# MotionLyn (App) · v0.5.22 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.22
+- Kurva lanjutan punya **titik kuning yang bisa ditarik** langsung di grafik, dan tombol **Balik kurva** untuk semua jenis kurva.
+- versionName `0.5.22 beta`, versionCode `522`.
+
+## Yang baru di v0.5.21
+- Panel kurva: keluarga kurva parametrik **Elastic, Bounce, Cyclic, Steps, Elastic Steps, Acak** dengan slider parameter dan tombol Balik (reverse).
+- versionName `0.5.21 beta`, versionCode `521`.
 
 ## Yang baru di v0.5.20
 - Timeline menampilkan keyframe **per properti** (Posisi, Skala, Rotasi, dst.) saat panelnya terbuka: kecil, transparan, di tengah klip, dan bisa digeser.

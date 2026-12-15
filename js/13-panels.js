@@ -174,11 +174,18 @@ ML.Panels = function (E) {
   function famHandles(k) {
     const c = famOf(k.e); if (!c) return null; const id = c.f[0], p = c.p, cl = ML.clamp;
     let hs = [];
-    if (id === 'elastic') hs = [{ x: p[0], y: 1 + p[1], upd: (x, y) => [cl(Math.round(x * 100) / 100, 0.1, 0.6), cl(Math.round((y - 1) * 100) / 100, 0.05, 0.9)] }];
-    else if (id === 'bounce') { const n = Math.round(p[0]), d = p[1]; let tot = 1; for (let i = 1; i <= n; i++) tot += 2 * Math.pow(d, i / 2); hs = [{ x: (1 + Math.sqrt(d)) / tot, y: 1 - d, upd: (x, y) => [p[0], cl(Math.round((1 - y) * 100) / 100, 0.2, 0.8)] }]; }
-    else if (id === 'cyclic') hs = [{ x: 1 / (2 * (Math.floor(p[0]) + 0.5)), y: 1, upd: x => [cl(Math.round((1 / (2 * Math.max(x, 0.04)) - 0.5) * 2) / 2, 1, 12)] }];
-    else if (id === 'steps' || id === 'esteps') hs = [{ x: 1 / Math.max(2, p[0]), y: 1 / (Math.max(2, p[0]) - 1), upd: x => [cl(Math.round(1 / Math.max(x, 0.04)), 2, 20)] }];
-    else if (id === 'acak') hs = [{ x: 0.5, y: ML.easeNamed(k.e)(0.5), upd: x => [cl(Math.round(x * 59) + 1, 1, 60)] }];
+    if (id === 'elastic') hs = [
+      { x: p[0], y: 1 + p[1], upd: (x, y) => [cl(Math.round(x * 100) / 100, 0.1, 0.6), cl(Math.round((y - 1) * 100) / 100, 0.05, 0.9), p[2]] },
+      { x: Math.min(1, 2 * p[0]), y: 1 - Math.pow(p[1], Math.pow(2, p[2])), upd: (x, y) => [p[0], p[1], cl(Math.round(Math.log2(Math.log(Math.max(0.001, 1 - y)) / Math.log(p[1])) * 20) / 20 || 1.5, 1, 3)] }];
+    else if (id === 'bounce') { const n = Math.round(p[0]), d = p[1]; let tot = 1; for (let i = 1; i <= n; i++) tot += 2 * Math.pow(d, i / 2); hs = [
+      { x: (1 + Math.sqrt(d)) / tot, y: 1 - d, upd: (x, y) => [p[0], cl(Math.round((1 - y) * 100) / 100, 0.2, 0.8)] },
+      { x: 1 - 0.1 * n, y: 1, upd: x => [cl(Math.round((1 - x) / 0.1), 1, 8), p[1]] }]; }
+    else if (id === 'cyclic') { const cc = Math.floor(p[0]) + 0.5; hs = [
+      { x: 1 / (2 * cc), y: 1, upd: x => [cl(Math.round((1 / (2 * Math.max(x, 0.04)) - 0.5) * 2) / 2, 1, 12), p[1]] },
+      { x: 1 / cc, y: (1 - p[1]) / cc, upd: (x, y) => [p[0], cl(Math.round((1 - y * cc) * 100) / 100, 0.2, 1)] }]; }
+    else if (id === 'steps' || id === 'esteps') { const n = Math.max(2, p[0]), up = x => [cl(Math.round(1 / Math.max(x, 0.04)), 2, 20)]; hs = [
+      { x: 1 / n, y: 1 / (n - 1), upd: up }, { x: 1 - 1 / n, y: 1 - 1 / (n - 1), upd: x => up(1 - x) }]; }
+    else if (id === 'acak') { const f = ML.easeNamed(k.e), sd = x => [cl(Math.round(x * 59) + 1, 1, 60)]; hs = [{ x: 0.5, y: f(0.5), upd: sd }, { x: 0.25, y: f(0.25), upd: x => sd(x * 2) }]; }
     if (c.r) hs = hs.map(o => ({ x: 1 - o.x, y: 1 - o.y, upd: (x, y) => o.upd(1 - x, 1 - y) }));
     return { c, hs };
   }
@@ -215,7 +222,7 @@ ML.Panels = function (E) {
     let hd = -1, fi = -1;
     c.addEventListener('pointerdown', ev => {
       const fh = famHandles(k);
-      if (fh) { c.setPointerCapture(ev.pointerId); const r = c.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top; fi = fh.hs.findIndex(o => Math.hypot(px - X(o.x), py - Y(o.y)) < 36); return; }
+      if (fh) { c.setPointerCapture(ev.pointerId); const r = c.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top; const dd = fh.hs.map(o => Math.hypot(px - X(o.x), py - Y(o.y))), mn = Math.min(...dd); fi = mn < 40 ? dd.indexOf(mn) : -1; return; }
       if (k.e === 'hold' || named()) return; c.setPointerCapture(ev.pointerId);
       const r = c.getBoundingClientRect(), px = ev.clientX - r.left, py = ev.clientY - r.top, e = cur();
       const d0 = Math.hypot(px - X(e[0]), py - Y(e[1])), d1 = Math.hypot(px - X(e[2]), py - Y(e[3]));
@@ -237,14 +244,20 @@ ML.Panels = function (E) {
 
   /* v0.5.21: keluarga kurva parametrik ala AM (Elastic, Bounce, Cyclic, Steps, Elastic Steps, Acak); e = teks, mis. "AElastic:0.26:0.42:r" */
   const FAMS = [
-    ['elastic', 'Elastic', /^AElastic:([\d.]+):([\d.]+)(:r)?$/, (p, r) => 'AElastic:' + p[0] + ':' + p[1] + (r ? ':r' : ''), [['Puncak pertama', 0.1, 0.6, 0.01, 0.26], ['Lonjakan', 0.05, 0.9, 0.01, 0.42]], true],
+    ['elastic', 'Elastic', /^AElastic:([\d.]+):([\d.]+)(?::([\d.]+))?(:r)?$/, (p, r) => 'AElastic:' + p[0] + ':' + p[1] + ':' + p[2] + (r ? ':r' : ''), [['Puncak pertama', 0.1, 0.6, 0.01, 0.26], ['Lonjakan', 0.05, 0.9, 0.01, 0.42], ['Kecuraman redaman', 1, 3, 0.05, 1.5]], true],
     ['bounce', 'Bounce', /^ABounce:([\d.]+):([\d.]+)(:r)?$/, (p, r) => 'ABounce:' + p[0] + ':' + p[1] + (r ? ':r' : ''), [['Jumlah pantulan', 1, 8, 1, 4], ['Redaman', 0.2, 0.8, 0.01, 0.5]], true],
-    ['cyclic', 'Cyclic', /^Cyclic[: ]([\d.]+)$/, p => 'Cyclic ' + p[0], [['Siklus', 1, 12, 0.5, 3]], false],
+    ['cyclic', 'Cyclic', /^Cyclic[: ]([\d.]+)(?: ([\d.]+))?$/, p => 'Cyclic ' + p[0] + ' ' + p[1], [['Siklus', 1, 12, 0.5, 3], ['Kekuatan', 0.2, 1, 0.01, 1]], false],
     ['steps', 'Steps', /^Steps[: ]([\d.]+)$/, p => 'Steps ' + p[0], [['Anak tangga', 2, 20, 1, 4]], false],
     ['esteps', 'Elastic Steps', /^Elastic Steps[: ]([\d.]+)$/, p => 'Elastic Steps ' + p[0], [['Anak tangga', 2, 20, 1, 4]], false],
     ['acak', 'Acak', /^Acak[: ]([\d.]+)$/, p => 'Acak ' + p[0], [['Bibit acak', 1, 60, 1, 1]], false]
   ];
-  const famOf = e => { if (typeof e !== 'string') return null; for (const f of FAMS) { const m = f[2].exec(e); if (m) return { f, p: m.slice(1, 1 + f[4].length).map(Number), r: !!(f[5] && m[1 + f[4].length]) }; } return null; };
+  const amFam = e => { // kurva "am:..." dipetakan ke keluarga kurva kustom supaya titik kuningnya muncul
+    const m = /^am:\s*(?:local\s+)?(reverse\s+)?(elastic|cyclic|steps|elastic ?steps)\s+(\S+)\s*(\S*)\s*(\S*)/i.exec(e); if (!m) return e;
+    const t = m[2].toLowerCase().replace(' ', ''), a = +m[3], n = a > 0 && a < 1 ? 1 / a : a;
+    const r = t === 'elastic' ? (a > 0 ? 'AElastic:' + a + ':' + (+m[5] > 0.05 ? Math.min(0.95, +m[5]) : 0.35) + ':1.5' + (m[1] ? ':r' : '') : null) : t === 'cyclic' ? 'Cyclic ' + Math.max(1, Math.round(n) || 3) + ' 1' : t === 'steps' ? 'Steps ' + Math.max(2, Math.round(n) || 4) : 'Elastic Steps ' + Math.max(2, Math.round(n) || 4);
+    return r || e;
+  };
+  const famOf = e => { if (typeof e !== 'string') return null; if (e.startsWith('am:')) e = amFam(e); for (const f of FAMS) { const m = f[2].exec(e); if (m) return { f, p: m.slice(1, 1 + f[4].length).map((v, i) => v == null ? f[4][i][4] : +v), r: !!(f[5] && m[1 + f[4].length]) }; } return null; };
 
   /** editor kurva untuk semua parameter di grup panel (segmen yang dimulai di keyframe pada/ sebelum playhead) */
   function curveView(L, main, group) {

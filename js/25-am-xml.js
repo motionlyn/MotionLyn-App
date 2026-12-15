@@ -33,16 +33,12 @@ function easeToBezier(e) {
 }
 const bzn = v => (Number.isInteger(+v) ? (+v).toFixed(1) : String(+(+v).toFixed(8)));
 /* kurva lanjutan AM ("cyclic 0.33 0 0.5 0 0", dst.) -> nama easing MotionLyn; hanya parameter pertama yang dipakai (periode / jumlah langkah) */
-const parseAdv = s => {
-  const m = /^(?:local\s+)?(reverse\s+)?(cyclic|steps|elastic ?steps|elasticsteps|random|bounce|elastic)\b\s*(.*)$/i.exec(String(s || '').trim()); if (!m) return null;
-  const rev = !!m[1]; m.splice(1, 1);
-  const k = m[1].toLowerCase().replace(' ', ''), x = +(m[2].split(/\s+/)[0]), n = x > 0 && x < 1 ? 1 / x : x;
-  if (k === 'cyclic') return 'Cyclic ' + (n >= 1 ? Math.round(n) : 3);
-  if (k === 'steps') return 'Steps ' + (n >= 2 ? Math.round(n) : 4);
-  if (k === 'elasticsteps') return 'Elastic Steps ' + (n >= 2 ? Math.round(n) : 4);
-  const ps = m[2].trim().split(/\s+/).map(Number);
-  if (k === 'elastic' && ps.length >= 3 && ps[0] > 0 && ps[2] > 0) return 'AElastic:' + ps[0] + ':' + ps[2] + (rev ? ':r' : '');
-  return k === 'random' ? 'Acak 1' : k === 'bounce' ? (rev ? 'Bounce In' : 'Bounce Out') : (rev ? 'Elastic In' : 'Elastic Out');
+ML.amUnknown = new Set();
+const parseAdv = s => { // semua kurva non-bezier AM disimpan utuh sebagai "am:<teks asli>"
+  const raw = String(s || '').trim().replace(/^local\s+/i, ''); if (!raw || /^cubicBezier/.test(raw)) return null;
+  const k = (/^(?:reverse\s+)?([A-Za-z]+(?:\s?[Ss]teps)?)/.exec(raw) || [])[1];
+  if (!/^(elastic|cyclic|steps|elasticsteps|random|bounce)$/i.test((k || '').replace(' ', ''))) ML.amUnknown.add(raw.split(/\s+/)[0] || raw);
+  return 'am:' + raw;
 };
 const bezStr = b => 'cubicBezier ' + b.map(bzn).join(' ');
 const parseBez = s => { const m = /^(?:local\s+)?cubicBezier\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$/.exec(String(s || '').trim()); return m && m.slice(1).every(x => isFinite(+x)) ? [+m[1], +m[2], +m[3], +m[4]] : null; };
@@ -56,13 +52,13 @@ function animOut(anims, dur, fmt) {
   ts.forEach((t, i) => {
     let e = null;
     if (i > 0) { // kurva segmen masuk = kurva yang tersimpan di kf sebelumnya
-      for (const a of anims) { const k = (a.k || []).find(q => Math.abs(q.t - ts[i - 1]) < 1e-5); if (k && k.e) { e = easeToBezier(k.e); if (e) break; } }
+      for (const a of anims) { const k = (a.k || []).find(q => Math.abs(q.t - ts[i - 1]) < 1e-5); if (k && k.e) { e = typeof k.e === 'string' && k.e.startsWith('am:') ? { raw: k.e.slice(3) } : easeToBezier(k.e); if (e) break; } }
     }
     kfs.push({ t: dur > 0 ? t / dur : 0, v: fmt(anims.map(a => ML.evalAnim(a, t))), e });
   });
   return { kfs };
 }
-function kfXml(kfs, ind) { return kfs.map(k => ind + '<kf t="' + f6(k.t) + '" v="' + esc(k.v) + '"' + (k.e ? ' e="' + bezStr(k.e) + '"' : '') + ' />').join('\r\n'); }
+function kfXml(kfs, ind) { return kfs.map(k => ind + '<kf t="' + f6(k.t) + '" v="' + esc(k.v) + '"' + (k.e ? ' e="' + (k.e.raw || bezStr(k.e)) + '"' : '') + ' />').join('\r\n'); }
 
 /* ---- XML -> animasi ---- */
 /** el: elemen dengan atribut value ATAU anak <kf>. conv(str)->[komponen]; n = jumlah komponen. Kembalikan array ML.A per komponen. */
@@ -589,6 +585,7 @@ ML.importAMXML = async files => {
   proj.dur = ML.duration(proj); proj.size = size + JSON.stringify(proj.layers).length;
   proj.layers.forEach(ML.ensureLayer);
   await ML.db.putProject(proj);
+  ML.amUnknown.forEach(t => rep.fxApprox.push('Kurva AM belum dikenal (dibuat linear, data asli disimpan): ' + t)); ML.amUnknown.clear();
   rep.id = id; rep.missingMedia = [...new Set(rep.missingMedia)]; rep.unreadable = [...new Set(rep.unreadable)];
   { const all = [...new Set(pool.values())]; rep.mediaTotal = all.length; rep.mediaUsed = all.filter(f => usedFiles.has(f)).length; rep.unused = all.filter(f => !usedFiles.has(f)).map(f => f.name); } rep.slots = proj.layers.filter(l => l.ph).length;
   return rep;

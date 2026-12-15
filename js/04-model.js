@@ -41,23 +41,34 @@ ML.newProject = o => {
 ML.A = v => ({ v, k: [] });
 /* easing bernama; "Nama@a" = sisa kurva setelah titik a (dipakai saat layer dipotong supaya kurva tetap nyambung) */
 /** v0.5.14: kurva lanjutan ala AM: Cyclic (gelombang), Steps (tangga), Elastic Steps (tangga memantul), Acak (acak terkendali). "Nama N": N = jumlah siklus / anak tangga / bibit acak */
+/** v0.5.25: kurva dari AM disimpan UTUH sebagai "am:<teks asli>" (parameter asli tidak hilang, ekspor kembali persis). Dievaluasi dengan rumus kurva kustom terkalibrasi; jenis yang belum dikenal = linear. */
+ML.easeAm = name => {
+  const m = /^am:\s*(?:local\s+)?(reverse\s+)?([A-Za-z]+(?:\s?[Ss]teps)?)\s*(.*)$/.exec(name); if (!m) return null;
+  const t = m[2].toLowerCase().replace(' ', ''), ps = m[3].trim().split(/\s+/).map(Number), T = ps[0] > 0 && ps[0] < 1 ? 1 / ps[0] : ps[0];
+  const nm = t === 'elastic' && ps[0] > 0 ? 'AElastic:' + ps[0] + ':' + (ps[2] > 0.05 ? Math.min(0.95, ps[2]) : 0.35) + ':1.5'
+    : t === 'cyclic' ? 'Cyclic ' + (T >= 1 ? Math.round(T) : 3) : t === 'steps' ? 'Steps ' + (T >= 2 ? Math.round(T) : 4)
+    : t === 'elasticsteps' ? 'Elastic Steps ' + (T >= 2 ? Math.round(T) : 4) : t === 'random' ? 'Acak 1' : t === 'bounce' ? 'ABounce:4:0.5' : null;
+  const f = nm ? ML.easeAdv(nm) : u => u;
+  return m[1] ? u => 1 - f(1 - u) : f;
+};
 ML.easeAdv = name => {
+  if (name.startsWith('am:')) return ML.easeAm(name);
   const ab = /^ABounce:([\d.]+):([\d.]+)(:r)?$/.exec(name); // pantulan: n = jumlah pantulan, d = redaman (0..1); ":r" = reverse
   if (ab) {
     const n = Math.max(1, Math.round(+ab[1])), d = Math.max(0.05, Math.min(0.95, +ab[2])); let total = 1; for (let i = 1; i <= n; i++) total += 2 * Math.pow(d, i / 2);
     const f = u => { let s = Math.min(1, Math.max(0, u)) * total; if (s <= 1) return s * s; let c = 1; for (let i = 1; i <= n; i++) { const w = 2 * Math.pow(d, i / 2); if (s <= c + w || i === n) { const x = Math.min(2, (s - c) / Math.pow(d, i / 2)); return 1 - Math.pow(d, i) * (1 - (x - 1) * (x - 1)); } c += w; } return 1; };
     return ab[3] ? u => 1 - f(1 - u) : f;
   }
-  const ae = /^AElastic:([\d.]+):([\d.]+)(:r)?$/.exec(name); // elastic AM: p1 = posisi puncak pertama, p3 = besar lonjakan pertama; ":r" = reverse
-  if (ae) {
-    const p1 = Math.max(0.02, Math.min(0.9, +ae[1])), p3 = Math.max(0.01, Math.min(0.95, +ae[2])), w = Math.PI / p1, k = -Math.log(p3) / p1;
-    const f = u => u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.exp(-k * u) * Math.cos(w * u) * (1 - u * u * u);
-    return ae[3] ? u => 1 - f(1 - u) : f;
+  const ae = /^AElastic:([\d.]+):([\d.]+)(?::([\d.]+))?(:r)?$/.exec(name);
+  if (ae) { // elastic AM (dikalibrasi dari kurva AM): a = puncak pertama, c = lonjakan di puncak itu, p = kecuraman redaman (lembah kedua = c^(2^p)); ":r" = reverse
+    const a = Math.max(0.02, Math.min(0.9, +ae[1])), c = Math.max(0.01, Math.min(0.95, +ae[2])), p = ae[3] ? Math.max(0.5, Math.min(3.5, +ae[3])) : 1.5, k = -Math.log(c) / Math.pow(a, p);
+    const f = u => u <= 0 ? 0 : u >= 1 ? 1 : 1 - Math.exp(-k * Math.pow(u, p)) * Math.cos(Math.PI * u / a) * (1 - u * u * u);
+    return ae[4] ? u => 1 - f(1 - u) : f;
   }
-  const m = /^(Cyclic|Steps|Elastic Steps|Acak)(?:[: ](\d+(?:\.\d+)?))?$/.exec(name); if (!m) return null;
+  const m = /^(Cyclic|Steps|Elastic Steps|Acak)(?:[: ](\d+(?:\.\d+)?))?(?: (\d+(?:\.\d+)?))?$/.exec(name); if (!m) return null;
   const n = m[2] ? +m[2] : { Cyclic: 3, Steps: 4, 'Elastic Steps': 4, Acak: 1 }[m[1]], s = Math.max(2, Math.round(n));
   const eo = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2 ** (-10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3));
-  if (m[1] === 'Cyclic') { const c = Math.floor(n) + 0.5; return u => 0.5 - 0.5 * Math.cos(2 * Math.PI * c * u); }
+  if (m[1] === 'Cyclic') { const c = Math.floor(n) + 0.5, a = m[3] ? Math.min(1, +m[3]) : 1; return u => (1 - a) * u + a * (0.5 - 0.5 * Math.cos(2 * Math.PI * c * u)); }
   if (m[1] === 'Steps') return u => Math.min(1, Math.floor(u * s) / (s - 1));
   if (m[1] === 'Elastic Steps') return u => { const i = Math.min(s - 1, Math.floor(u * s)); return i === 0 ? 0 : (i - 1) / (s - 1) + eo(u * s - i) / (s - 1); };
   const hash = i => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };

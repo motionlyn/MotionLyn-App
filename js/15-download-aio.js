@@ -1,7 +1,7 @@
 'use strict';
 /* Download AIO (dongtube.id): tempel link IG/TikTok/YouTube/Spotify/X/Pinterest/FB/Reddit, lalu unduh media (butuh online). */
 ML.aio = (() => {
-  const h = ML.h, EP = 'https://uqruqyxcrrcbvxcnneoy.supabase.co/functions/v1/mochilyn-api/v1/mochidown', KEYS = ['mochilynkey445036f390f68786d3f201e9ad5fad58', 'DONGTUBE_ee3877641e557ad9d3e662df971913bb'];
+  const h = ML.h, EP = 'https://uqruqyxcrrcbvxcnneoy.supabase.co/functions/v1/mochilyn-api/v1/mochidown', KEYS = ['mochilynkey445036f390f68786d3f201e9ad5fad58'];
   let ki = 0; try { ki = (+(ML.lsGet ? ML.lsGet('ml.aiokey') : localStorage.getItem('ml.aiokey')) || 0) % KEYS.length; } catch (e) { ki = 0; }
   const isU = s => typeof s === 'string' && /^https?:\/\//i.test(s);
   const findD = o => { if (!o || typeof o !== 'object') return null; if (Array.isArray(o.medias)) return o; for (const v of Object.values(o)) { const r = findD(v); if (r) return r; } return null; };

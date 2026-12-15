@@ -1,7 +1,19 @@
-# MotionLyn (App) · v0.5.22 beta
+# MotionLyn (App) · v0.5.25 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.25
+- Impor AM: semua kurva non-bezier disimpan **utuh** (`am:<teks asli>`), dipakai rumus kurva kustom, titik kuning muncul, dan ekspor XML mengembalikan teks aslinya. Jenis kurva yang belum dikenal dilaporkan.
+- versionName `0.5.25 beta`, versionCode `525`.
+
+## Yang baru di v0.5.24
+- Kurva Elastic dikalibrasi ulang dari kurva AM (puncak pertama, lonjakan, kecuraman redaman).
+- versionName `0.5.24 beta`, versionCode `524`.
+
+## Yang baru di v0.5.23
+- Kurva lanjutan punya **dua titik kuning** (Elastic: puncak pertama + waktu mereda; Bounce, Cyclic, Steps, Acak juga dua).
+- versionName `0.5.23 beta`, versionCode `523`.
 
 ## Yang baru di v0.5.22
 - Kurva lanjutan punya **titik kuning yang bisa ditarik** langsung di grafik, dan tombol **Balik kurva** untuk semua jenis kurva.

@@ -1,7 +1,13 @@
-# MotionLyn (App) · v0.5.25 beta
+# MotionLyn (App) · v0.5.26 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.26
+- Efek **Lift** sebelum Tiles kembali menyalin latar (sebelumnya menyalin warna layer sendiri).
+- APK mengecek **update** di GitHub Releases setiap dibuka dan menawarkan unduhan (`js/35-update.js`).
+- Saat menaikkan versi, samakan `js/01-core.js`, `android/app/build.gradle`, dan `build.yml`.
+- versionName `0.5.26 beta`, versionCode `526`.
 
 ## Yang baru di v0.5.25
 - Impor AM: semua kurva non-bezier disimpan **utuh** (`am:<teks asli>`), dipakai rumus kurva kustom, titik kuning muncul, dan ekspor XML mengembalikan teks aslinya. Jenis kurva yang belum dikenal dilaporkan.

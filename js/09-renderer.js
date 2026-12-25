@@ -216,7 +216,7 @@ ML.Renderer = class {
           lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, W, H);
           this.content(lc, proj, L, ltt, s);
           let pre = []; // v0.5.18 Celah mati: efek sebelum Tiles/Ubin dijalankan di ruang-layer (seperti AM), jadi ubin menutup layar walau layer berputar / keluar kanvas
-          if (!L.gap && !L.k3 && chain.length > 1) { const j = chain.findIndex(e => ML.FXDEF[e.type].layerSpace); if (j > 0) pre = chain.splice(0, j); }
+          if (!L.gap && !L.k3 && chain.length > 1) { const j = chain.findIndex(e => ML.FXDEF[e.type].layerSpace); if (j > 0 && !chain.slice(0, j).some(e => ML.FXDEF[e.type].needsBg)) pre = chain.splice(0, j); } // efek yang membaca latar (Lift) tetap di ruang layar
           const pj = pre.length, passes = chain.map((e, i) => ({ type: e.type, vals: this.vals(e, ltt), gap: sp >= 0 && i + pj > sp && ML.gapFx(e.type) }));
           const geo = this.fxGeo(L, tt, s), d0 = ML.FXDEF[chain[0].type];
           if (sp >= 0) geo.fp = screenFp(W, H);

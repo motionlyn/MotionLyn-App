@@ -117,10 +117,14 @@ async function fetchDirect({ uid, pid }, status, expected) {
 }
 
 /** v3.92: tebak ekstensi dari isi file (media di paket kadang tanpa ekstensi / ekstensi aneh) */
-const KNOWN_EXT = /\.(png|jpe?g|webp|gif|bmp|heic|avif|mp4|m4v|mov|webm|mkv|3gp|mp3|m4a|aac|wav|ogg|opus|flac)$/i;
+const KNOWN_EXT = /\.(png|jpe?g|webp|gif|bmp|heic|avif|mp4|m4v|mov|webm|mkv|3gp|mp3|m4a|aac|wav|ogg|opus|flac|ttf|otf|woff2?)$/i;
 async function sniffExt(b) {
   try {
     const u = new Uint8Array(await b.slice(0, 32).arrayBuffer()), s = (n, o) => String.fromCharCode(...u.slice(o || 0, (o || 0) + n));
+    if ((u[0] === 0 && u[1] === 1 && u[2] === 0 && u[3] === 0) || s(4) === 'true') return 'ttf';
+    if (s(4) === 'OTTO') return 'otf';
+    if (s(4) === 'wOFF') return 'woff';
+    if (s(4) === 'wOF2') return 'woff2';
     if (u[0] === 0x89 && s(3, 1) === 'PNG') return 'png';
     if (u[0] === 0xFF && u[1] === 0xD8) return 'jpg';
     if (s(3) === 'GIF') return 'gif';

@@ -1,7 +1,20 @@
-# MotionLyn (App) · v0.5.26 beta
+# MotionLyn (App) · v0.5.27 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.27
+- **Impor font** (.ttf / .otf): tersimpan di perangkat, bisa dipilih di layer teks (Edit Teks → Font). Proyek dengan font hilang menampilkan daftar untuk mengimpor atau mengganti (juga lewat ikon **T** di menu atas dan Pengaturan proyek). Font di dalam paket `.zip` AM ikut terpasang.
+- Impor AM: **bingkai** (border), **bayangan**, **pivot**, ukuran teks, dan font bernama ikut diimpor; efek **Lift** tidak lagi membuat layar hitam saat ada layer mask.
+- **Buram Gerak / Motion Blur** tidak lagi terlalu kuat: kekuatan setengah (setara rana 180°), rata-rata sampel diperbaiki, dan efek Ayun/Guncang tidak lagi membuat blur berlebihan.
+- Untuk kekuatan lama/setara AM: Rana 720° (bawaan) atau Tune 2 (XML).
+- **Impor Alight Motion**:
+  - Induk/objek null jadi **Null object** MotionLyn (keyframe asli, tidak dibakar).
+  - Blending `mask` dan `diff` dikenali.
+  - Bentuk bebas (`<path>`), ukuran bawaan bentuk, bentuk tanpa isi, warna garis tepi, video pada bentuk, dan Drawing Progress ikut diimpor.
+  - Proyek yang sudah terlanjur diimpor perlu **diimpor ulang**.
+- **Ekspor XML**: grup, blending, Null/induk, gradasi, garis tepi, bingkai, bayangan, dan pivot tidak lagi hilang.
+- versionName `0.5.27 beta`, versionCode `527`.
 
 ## Yang baru di v0.5.26
 - Efek **Lift** sebelum Tiles kembali menyalin latar (sebelumnya menyalin warna layer sendiri).

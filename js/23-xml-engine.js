@@ -133,7 +133,7 @@ function scriptEnv(L, lt, proj) {
   const fps = (proj && proj.fps) || 30, dur = L ? Math.max(.001, L.dur) : 1, start = L ? L.start : 0;
   const env = { time: Math.max(0, Math.min(1, lt / dur)), duration: dur, fps, frame: Math.round((start + lt) * fps), absTime: start + lt, inTime: start, editMode: '', selected: false, velocity: { x: 0, y: 0 }, angularVelocity: 0, scaleVelocity: 0 };
   if (L && ML.geom) { /* kecepatan per frame dari geometri layer */
-    try { const g1 = ML.geom(L, start + lt), g0 = ML.geom(L, start + lt - 1 / fps); env.velocity = { x: g1.x - g0.x, y: g1.y - g0.y }; env.angularVelocity = (g1.rot - g0.rot) * 180 / Math.PI; env.scaleVelocity = ((g1.sx + g1.sy) - (g0.sx + g0.sy)) / 2; } catch (e) { /* abaikan */ }
+    try { const g1 = ML.geom(L, start + lt), g0 = ML.geomPrev(L, start + lt, 1 / fps); env.velocity = { x: g1.x - g0.x, y: g1.y - g0.y }; env.angularVelocity = (g1.rot - g0.rot) * 180 / Math.PI; env.scaleVelocity = ((g1.sx + g1.sy) - (g0.sx + g0.sy)) / 2; } catch (e) { /* abaikan */ }
   }
   return env;
 }
@@ -164,6 +164,15 @@ ML.xmlAdj = (list, L, lt, proj, tAbs) => {
   if (!used) return null;
   const t = el.transform;
   return { L, t: tAbs, x: t.location.x - g0.x, y: t.location.y - g0.y, rot: t.angle * Math.PI / 180, sx: t.scale.x, sy: t.scale.y, alpha: Math.max(0, el.alpha), text: L.type === 'text' ? el.text : null };
+};
+/* v0.5.27: geometri satu frame sebelumnya, DENGAN penyesuaian efek (Ayun/Guncang) pada waktu itu. Tanpa ini "kecepatan" =
+   seluruh simpangan efek, sehingga Motion Blur sangat buram padahal layer nyaris diam. */
+ML.geomPrev = (L, t, dt) => {
+  const a = ML.fxAdj, t0 = t - dt;
+  if (!a || a.L !== L) return ML.geom(L, t0);
+  const list = L.fx.filter(e => e.on && ML.FXDEF[e.type] && ML.FXDEF[e.type].prop);
+  try { ML.fxAdj = null; ML.fxAdj = ML.xmlAdj(list, L, t0 - L.start, ML.fxCtx && ML.fxCtx.proj, t0); return ML.geom(L, t0); }
+  finally { ML.fxAdj = a; }
 };
 /* geometri & teks layer memperhitungkan penyesuaian yang sedang aktif (hanya saat menggambar) */
 {
@@ -303,7 +312,7 @@ function convert(raw, stem) {
     if (verts.length) { if (verts.length !== 1) return null; def.vert = mkVert(verts[0]); if (!def.vert) return null; }
   }
   const nm = st.name || pretty(stem);
-  return { key: 'x_' + san(stem), id: eid, cat: dep ? CAT.old : (CAT[attr(root, 'category')] || 'Lainnya'), def: Object.assign(def, { name: nm + (dep ? ' (lama)' : ' (XML)') }) };
+  return { key: 'x_' + san(stem), id: eid, cat: dep ? CAT.old : (CAT[attr(root, 'category')] || 'Lainnya'), def: Object.assign(def, { name: nm + (dep ? ' (XML lama)' : ' (XML)') }) };
 }
 
 ML.FX_XML = [];

@@ -274,6 +274,7 @@ ML.resizeProject = (proj, nw, nh) => {
     if (full) { L.bw = nw; L.bh = nh; } else { L.bw *= s; L.bh *= s; }
     if (L.text) { L.text.size = Math.max(4, Math.round(L.text.size * s)); L.text.strokeW *= s; }
     if (L.shape) { L.shape.strokeW *= s; L.shape.radius *= s; }
+    if (L.border) L.border.w *= s;
     if (L.shadow) { L.shadow.b *= s; L.shadow.x *= s; L.shadow.y *= s; }
     (L.fx || []).forEach(e => { if (e.type === 'randdispv2') sc(e.p.mag, s); if (e.type === 'wavev2') sc(e.p.m1, s); });
   }

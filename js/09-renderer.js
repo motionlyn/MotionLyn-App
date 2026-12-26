@@ -2,11 +2,14 @@
 /* Renderer: menggambar layer (transform, opacity, blend) + rantai efek + motion blur ke canvas 2D */
 (function () {
 const mkCv = () => document.createElement('canvas');
+/* v0.5.27: kekuatan Buram Gerak (bawaan & XML). 1 = setara AM; 0.5 = rana 180° seperti kamera film, tidak terlalu agresif */
+const MB_K = 0.5;
 const BLEND = {}; ML.BLENDS.forEach(b => BLEND[b[0]] = b[2]);
 
 function shapePath(sh, w, h) {
   if (sh.am && ML.amShapePath) { const q = ML.amShapePath(sh, w, h); if (q) return q; }
   const p = new Path2D(), x = -w / 2, y = -h / 2;
+  if (sh.path) { p.addPath(new Path2D(sh.path.d), { a: w / sh.path.bw * .5, d: h / sh.path.bh * .5 }); return p; } // bentuk bebas AM (<path d>)
   if (sh.kind === 'ellipse') p.ellipse(0, 0, Math.abs(w) / 2, Math.abs(h) / 2, 0, 0, Math.PI * 2);
   else if (sh.kind === 'triangle') { p.moveTo(0, y); p.lineTo(w / 2, h / 2); p.lineTo(-w / 2, h / 2); p.closePath(); }
   else if (sh.kind === 'star') {
@@ -24,24 +27,71 @@ function shapePath(sh, w, h) {
   return p;
 }
 
+/* perekam panjang garis (dipakai Drawing Progress pada bentuk AM) */
+function lenPath() {
+  let x = 0, y = 0, x0 = 0, y0 = 0;
+  const o = { len: 0, moveTo(a, b) { x = x0 = a; y = y0 = b; }, lineTo(a, b) { o.len += Math.hypot(a - x, b - y); x = a; y = b; }, closePath() { o.lineTo(x0, y0); },
+    bezierCurveTo(a, b, c, d, e, f) { let px = x, py = y; for (let i = 1; i <= 16; i++) { const t = i / 16, u = 1 - t, qx = u * u * u * x + 3 * u * u * t * a + 3 * u * t * t * c + t * t * t * e, qy = u * u * u * y + 3 * u * u * t * b + 3 * u * t * t * d + t * t * t * f; o.len += Math.hypot(qx - px, qy - py); px = qx; py = qy; } x = e; y = f; } };
+  return o;
+}
+function shapeLen(sh, w, h) {
+  w = Math.abs(w); h = Math.abs(h);
+  if (sh.am && ML.amShapePath) { const r = lenPath(); if (ML.amShapePath(sh, w, h, r)) return r.len; }
+  if (sh.path) { const el = document.createElementNS('http://www.w3.org/2000/svg', 'path'); el.setAttribute('d', sh.path.d); return el.getTotalLength() * (w / sh.path.bw + h / sh.path.bh) * .25; }
+  if (sh.kind === 'ellipse') { const a = w / 2, b = h / 2; return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b))); }
+  if (sh.kind === 'triangle') return w + 2 * Math.hypot(w / 2, h);
+  if (sh.kind === 'star') { const q = i => { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.42 : 1; return [Math.cos(a) * w / 2 * r, Math.sin(a) * h / 2 * r]; }; let n = 0; for (let i = 0; i < 10; i++) { const A = q(i), B = q((i + 1) % 10); n += Math.hypot(B[0] - A[0], B[1] - A[1]); } return n; }
+  const r = Math.min(sh.radius || 0, w / 2, h / 2); return 2 * (w + h) - 8 * r + 2 * Math.PI * r;
+}
+/** garis tepi bentuk: warna (+alfa), posisi (tengah / dalam / luar), dan efek Drawing Progress */
+function strokeShape(ctx, L, p, lt) {
+  const sh = L.shape; if (!(sh.strokeW > 0)) return;
+  let a = 0, b = 1; const dp = (L.fx || []).find(e => e.type === 'drawprog' && e.on !== false);
+  if (dp) { a = ML.clamp(ML.evalAnim(dp.p.start, lt) / 100, 0, 1); b = ML.clamp(ML.evalAnim(dp.p.end, lt) / 100, 0, 1); if (a > b) [a, b] = [b, a]; if (b - a < 1e-4) return; }
+  ctx.save();
+  let lw = sh.strokeW;
+  if (sh.strokeDir === 'inside') { ctx.clip(p); lw *= 2; }
+  else if (sh.strokeDir === 'outside') { const o = new Path2D(); o.rect(-1e5, -1e5, 2e5, 2e5); o.addPath(p); ctx.clip(o, 'evenodd'); lw *= 2; }
+  if (b - a < 0.9999) { const len = shapeLen(sh, L.bw, L.bh) || 1; ctx.setLineDash([(b - a) * len, len * 2]); ctx.lineDashOffset = -a * len; }
+  ctx.lineWidth = lw; ctx.strokeStyle = rgbaOf(sh.strokeColor, sh.strokeA); ctx.lineJoin = 'round'; ctx.stroke(p);
+  ctx.restore();
+}
+
+/** bingkai gaya AM (L.border) untuk bentuk / foto / video / grup: mengikuti kotak atau bentuk layer, di luar atau di dalam */
+function drawBorder(ctx, L) {
+  const b = L.border; if (!b || !(b.w > 0)) return;
+  let p;
+  if (L.type === 'shape') p = shapePath(L.shape, L.bw, L.bh);
+  else { const [w, h] = L.frame ? [L.frame.w, L.frame.h] : [L.bw, L.bh]; p = new Path2D(); p.rect(-Math.abs(w) / 2, -Math.abs(h) / 2, Math.abs(w), Math.abs(h)); }
+  ctx.save();
+  if (b.dir === 'inside') ctx.clip(p); else { const o = new Path2D(); o.rect(-1e5, -1e5, 2e5, 2e5); o.addPath(p); ctx.clip(o, 'evenodd'); }
+  ctx.lineWidth = b.w * 2; ctx.strokeStyle = rgbaOf(b.c || '#ffffff', b.a); ctx.lineJoin = 'miter'; ctx.stroke(p);
+  ctx.restore();
+}
+const hasBorder = L => !!(L.border && L.border.w > 0 && (L.type === 'shape' && !L.glb && !L.ph3 || L.type === 'image' || L.type === 'video' || L.type === 'group'));
+
 const textCache = new WeakMap();
 ML.textCanvas = function (L) {
-  const t = L.text, key = JSON.stringify(t), c = textCache.get(L);
-  if (c && c.key === key) return c.cv;
-  const font = `${t.italic ? 'italic ' : ''}${t.bold ? 'bold ' : ''}${t.size}px ${t.font}`;
+  const t = L.text, key = JSON.stringify(t) + (ML.fonts ? ML.fonts.gen : 0), c = textCache.get(L);
+  if (c && c.key === key) { L.bw = c.cv.width / c.k; L.bh = c.cv.height / c.k; return c.cv; }
+  const own = !!(t.custom && ML.fonts && ML.fonts.has(t.custom)); // font impor; bila belum ada, t.font jadi cadangan
+  const font = `${t.italic ? 'italic ' : ''}${t.bold ? 'bold ' : ''}${t.size}px ${own ? ML.fonts.css(t.custom) + ', ' : ''}${t.font}`;
   const m = mkCv().getContext('2d'); m.font = font;
   const lines = String(t.text).split('\n'), lh = t.size * 1.25;
   let w = 0; lines.forEach(l => w = Math.max(w, m.measureText(l).width));
-  const pad = Math.ceil(t.size * 0.15 + t.strokeW);
-  const cv = mkCv(); cv.width = Math.max(2, Math.ceil(w + pad * 2)); cv.height = Math.max(2, Math.ceil(lh * lines.length + pad * 2));
-  const x = cv.getContext('2d'); x.font = font; x.textBaseline = 'middle'; x.textAlign = t.align; x.lineJoin = 'round';
-  const ax = t.align === 'left' ? pad : t.align === 'right' ? cv.width - pad : cv.width / 2;
+  const pad = Math.ceil(t.size * (own ? 0.35 : 0.15) + t.strokeW); // font hias sering menjorok keluar kotaknya
+  const bw = Math.max(2, Math.ceil(w + pad * 2)), bh = Math.max(2, Math.ceil(lh * lines.length + pad * 2));
+  /* huruf kecil yang nanti diperbesar digambar pada resolusi lebih tinggi supaya tidak pecah; ukuran layer tetap */
+  const k = Math.max(1, Math.min(6, Math.ceil(200 / Math.max(1, t.size)), 4096 / bw, 4096 / bh));
+  const cv = mkCv(); cv.width = Math.round(bw * k); cv.height = Math.round(bh * k);
+  const x = cv.getContext('2d'); x.scale(cv.width / bw, cv.height / bh); x.font = font; x.textBaseline = 'middle'; x.textAlign = t.align; x.lineJoin = 'round';
+  const ax = t.align === 'left' ? pad : t.align === 'right' ? bw - pad : bw / 2;
   lines.forEach((l, i) => {
     const y = pad + lh * (i + .5);
     if (t.strokeW > 0) { x.lineWidth = t.strokeW * 2; x.strokeStyle = t.strokeColor; x.strokeText(l, ax, y); }
     if (!t.noFill) { x.fillStyle = t.color; x.fillText(l, ax, y); }
   });
-  textCache.set(L, { key, cv }); L.bw = cv.width; L.bh = cv.height;
+  const kk = cv.width / bw; textCache.set(L, { key, cv, k: kk }); L.bw = bw; L.bh = cv.height / kk;
   return cv;
 };
 
@@ -102,6 +152,7 @@ ML.Renderer = class {
     const W = target.width, H = target.height, s = W / proj.w;
     this.size(W, H); this.maxSamples = opts.maxSamples || 6;
     const ctx = target.getContext('2d');
+    if (!opts.rootGid) ML.renderProj = proj; // pencarian induk (parent) untuk proyek yang bukan milik pemutar
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (proj.bg === 'transparent') { ctx.clearRect(0, 0, W, H); if (opts.checker || ML.exportChecker) ML.drawChecker(ctx, W, H); } else { ctx.fillStyle = proj.bg; ctx.fillRect(0, 0, W, H); }
     const rg = opts.rootGid || null; // layer ber-gid dirender di dalam grupnya; rootGid = grup yang sedang dirender / dibuka di editor
@@ -111,7 +162,13 @@ ML.Renderer = class {
     if (useStack) { sk = this.sk || (this.sk = mkCv()); if (sk.width !== W || sk.height !== H) { sk.width = W; sk.height = H; } dc = sk.getContext('2d'); dc.setTransform(1, 0, 0, 1, 0, 0); dc.globalAlpha = 1; dc.globalCompositeOperation = 'source-over'; dc.clearRect(0, 0, W, H); }
     for (const L of proj.layers) {
       if (L.hidden || L.k3 || L.type === 'audio' || (L.gid || null) !== rg || t < L.start || t >= L.start + L.dur) continue;
-      this.layer(target, dc, proj, L, t, s);
+      /* efek yang membaca latar (Lift) harus melihat tumpukan yang sudah jadi, bukan cuma warna latar */
+      let under = target;
+      if (sk && L.fx.some(e => e.on && ML.FXDEF[e.type] && ML.FXDEF[e.type].needsBg)) {
+        under = this.uc || (this.uc = mkCv()); if (under.width !== W || under.height !== H) { under.width = W; under.height = H; }
+        const u = under.getContext('2d'); u.clearRect(0, 0, W, H); u.drawImage(target, 0, 0); u.drawImage(sk, 0, 0);
+      }
+      this.layer(under, dc, proj, L, t, s);
     }
     if (sk) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(sk, 0, 0); }
   }
@@ -120,8 +177,9 @@ ML.Renderer = class {
   fxGeo(L, tt, s) {
     const g = ML.geom(L, tt), c = Math.cos(g.rot), n = Math.sin(g.rot), kx = Math.tan(g.skx || 0), ky = Math.tan(g.sky || 0), sx = g.sx * s, sy = g.sy * s;
     let V = [0, 0, 0, 0];
-    try { const P = ML.player && ML.player.proj, fp = (P && P.fps) || 30, g0 = ML.geom(L, tt - 1 / fp); V = [(g.x - g0.x) * s, (g.y - g0.y) * s, ((g.sx + g.sy) - (g0.sx + g0.sy)) / 2, (g.rot - g0.rot) * 180 / Math.PI]; } catch (e) { /* tanpa kecepatan */ }
-    return { A: [c * sx - n * ky * sx, n * sx + c * ky * sx, c * kx * sy - n * sy, n * kx * sy + c * sy], T: [g.x * s, g.y * s], Z: [Math.max(1, g.w || 1), Math.max(1, g.h || 1)], V };
+    try { const P = ML.player && ML.player.proj, fp = (P && P.fps) || 30, g0 = ML.geomPrev ? ML.geomPrev(L, tt, 1 / fp) : ML.geom(L, tt - 1 / fp); V = [(g.x - g0.x) * s, (g.y - g0.y) * s, ((g.sx + g.sy) - (g0.sx + g0.sy)) / 2, (g.rot - g0.rot) * 180 / Math.PI]; } catch (e) { /* tanpa kecepatan */ }
+    const A = [c * sx - n * ky * sx, n * sx + c * ky * sx, c * kx * sy - n * sy, n * kx * sy + c * sy], ax = g.ax || 0, ay = g.ay || 0;
+    return { A, T: [g.x * s - (A[0] * ax + A[2] * ay), g.y * s - (A[1] * ax + A[3] * ay)], Z: [Math.max(1, g.w || 1), Math.max(1, g.h || 1)], V }; // T = pusat kotak layer di layar
   }
 
   /** v3.85: render isi layer UTUH di ruang-layer (tanpa terpotong layar) untuk efek Tiles; titik tengah memperhitungkan anchor.
@@ -135,8 +193,7 @@ ML.Renderer = class {
     const tx = cv.getContext('2d'); tx.setTransform(1, 0, 0, 1, 0, 0); tx.globalAlpha = 1; tx.globalCompositeOperation = 'source-over'; tx.clearRect(0, 0, cw, ch);
     tx.setTransform(cw / bw, 0, 0, ch / bh, cw / 2, ch / 2);
     const sa = ML.fxAdj; try { this.content(tx, proj, L, lt, s, true); } finally { ML.fxAdj = sa; tx.setTransform(1, 0, 0, 1, 0, 0); }
-    const A = geo.A, ax = g.ax || 0, ay = g.ay || 0;
-    geo.ls = cv; geo.lsT = [geo.T[0] - (A[0] * ax + A[2] * ay), geo.T[1] - (A[1] * ax + A[3] * ay)];
+    geo.ls = cv; geo.lsT = [geo.T[0], geo.T[1]];
   }
 
   /** jalankan efek `pre` pada kanvas ruang-layer (geo.ls) sebelum efek ubin membacanya */
@@ -148,20 +205,24 @@ ML.Renderer = class {
     tx.setTransform(1, 0, 0, 1, 0, 0); tx.globalCompositeOperation = 'copy'; tx.drawImage(res, 0, 0); tx.globalCompositeOperation = 'source-over';
   }
 
-  vals(e, lt) { const o = {}; for (const k in e.p) o[k] = ML.evalAnim(e.p[k], lt); return o; }
+  vals(e, lt) {
+    const o = {}; for (const k in e.p) o[k] = ML.evalAnim(e.p[k], lt);
+    const d = ML.FXDEF[e.type]; if (d && d.xml && /^motionblur\d?$/.test(d.stem || '')) o.tune *= MB_K;
+    return o;
+  }
 
   /** celah mati: efek dijalankan dengan pengambilan piksel yang memantul di tepi layer, lalu hasilnya dipotong sesuai bentuk asli layer */
   gapRender(target, proj, L, tt, s, chain, last, moved, sp) {
     const W = target.width, H = target.height, lt = tt - L.start;
     const adj = ML.fxAdj; ML.fxAdj = null;
-    let base, bg; try { bg = this.fxGeo(L, tt, s); base = ML.geom(L, tt); } finally { ML.fxAdj = adj; }
+    let bg; try { bg = this.fxGeo(L, tt, s); } finally { ML.fxAdj = adj; }
     const size = L.frame && (L.type === 'image' || L.type === 'video') ? [L.frame.w, L.frame.h] : [Math.abs(L.bw), Math.abs(L.bh)];
-    const A = bg.A, ax = base.ax || 0, ay = base.ay || 0;
-    const fp = { A, T: [bg.T[0] - (A[0] * ax + A[2] * ay), bg.T[1] - (A[1] * ax + A[3] * ay)], Z: size };
+    const A = bg.A;
+    const fp = { A, T: [bg.T[0], bg.T[1]], Z: size };
     const cvs = k => { const c = this[k] || (this[k] = mkCv()); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H); return [c, x]; };
     const lc = this.lc.getContext('2d');
     lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, W, H);
-    this.content(lc, proj, L, lt, s, false, { noShadow: true, fillBox: true, tiles: moved ? size : null });
+    this.content(lc, proj, L, lt, s, false, { noShadow: true, noBorder: true, fillBox: true, tiles: moved ? size : null });
     let res = this.lc;
     if (last >= 0) {
       const passes = chain.slice(0, last + 1).map(e => ({ type: e.type, vals: this.vals(e, lt), gap: ML.gapFx(e.type) }));
@@ -175,7 +236,8 @@ ML.Renderer = class {
     const shape = isShape(L) ? shapePath(L.shape, L.bw, L.bh) : null;
     let clip = shape; if (!clip) { clip = new Path2D(); clip.rect(-size[0] / 2, -size[1] / 2, size[0], size[1]); }
     m.globalCompositeOperation = 'destination-in'; m.fill(clip); m.globalCompositeOperation = 'source-over';
-    if (shape && L.shape.strokeW > 0) { m.lineWidth = L.shape.strokeW; m.strokeStyle = L.shape.strokeColor; m.lineJoin = 'round'; m.stroke(shape); }
+    if (shape) strokeShape(m, L, shape, lt);
+    if (hasBorder(L)) drawBorder(m, L);
     const tail = chain.slice(last + 1);
     if (!tail.length) return mc;
     const tg = this.fxGeo(L, tt, s); if (sp >= 0) tg.fp = screenFp(W, H);
@@ -227,13 +289,34 @@ ML.Renderer = class {
       out.globalAlpha = 1; out.globalCompositeOperation = 'source-over';
     };
 
-    if (mb) {
+    let still = false; // layer tidak bergerak selama rana terbuka: tidak perlu diburamkan (warna tetap persis)
+    if (mb && !propFx.length && L.type !== 'group' && !L.glb) {
+      const half = ML.evalAnim(mb.p.shutter, lt) / 720 / proj.fps * MB_K;
+      still = JSON.stringify(ML.geom(L, t - half)) === JSON.stringify(ML.geom(L, t + half));
+    }
+    if (mb && !still) {
       const n = Math.max(2, Math.min(Math.round(ML.evalAnim(mb.p.samples, lt)), this.maxSamples));
-      const exposure = ML.evalAnim(mb.p.shutter, lt) / 360 / proj.fps;
+      const exposure = ML.evalAnim(mb.p.shutter, lt) / 360 / proj.fps * MB_K;
       const a = this.ac.getContext('2d');
       a.setTransform(1, 0, 0, 1, 0, 0); a.globalAlpha = 1; a.globalCompositeOperation = 'source-over'; a.clearRect(0, 0, W, H);
-      for (let i = 0; i < n; i++) renderAt(t + (i / (n - 1) - 0.5) * exposure, a, 1 / (i + 1), 'source-over');
+      /* v0.5.27: rata-rata yang benar: tiap sampel digambar terpisah, lalu dicampur 1/(i+1) (dulu piksel sampel pertama tetap pekat) */
+      const one = this.mbc || (this.mbc = mkCv()); if (one.width !== W || one.height !== H) { one.width = W; one.height = H; }
+      const o = one.getContext('2d');
+      for (let i = 0; i < n; i++) {
+        o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, W, H);
+        renderAt(t + (i / (n - 1) - 0.5) * exposure, o, 1, 'source-over');
+        a.globalCompositeOperation = 'destination-out'; a.globalAlpha = 1 / (i + 1); a.fillStyle = '#000'; a.fillRect(0, 0, W, H);
+        a.globalCompositeOperation = 'lighter'; a.drawImage(one, 0, 0);
+      }
+      a.globalAlpha = 1; a.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = op; ctx.globalCompositeOperation = blend; ctx.drawImage(this.ac, 0, 0);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    } else if (blend !== 'source-over') {
+      /* blend & mask: layer digambar utuh dulu, lalu dicampur SEKALI (isi + garis + klip terpisah akan merusak mask) */
+      const bc = this.bc || (this.bc = mkCv()); if (bc.width !== W || bc.height !== H) { bc.width = W; bc.height = H; }
+      const b = bc.getContext('2d'); b.setTransform(1, 0, 0, 1, 0, 0); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, W, H);
+      renderAt(t, b, 1, 'source-over');
+      ctx.globalAlpha = op; ctx.globalCompositeOperation = blend; ctx.drawImage(bc, 0, 0);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     } else renderAt(t, ctx, op, blend);
   }
@@ -312,7 +395,7 @@ ML.Renderer = class {
     else if (L.type === 'video') {
       const v = ML.media.el(L);
       if (v && v.readyState >= 2 && v.videoWidth) { if (L.frame) { ctx.beginPath(); ctx.rect(-L.frame.w / 2, -L.frame.h / 2, L.frame.w, L.frame.h); ctx.clip(); } placeMedia(ctx, L, v, v.videoWidth, v.videoHeight); }
-    } else if (L.type === 'text') { const c = ML.textCanvas(L); ctx.drawImage(c, -c.width / 2, -c.height / 2); }
+    } else if (L.type === 'text') { const c = ML.textCanvas(L); ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
     else if (L.type === 'group') { const c = this.groupCanvas(proj, L, lt + L.start, s, g); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
     else if (L.glb) { const c = ML.glbCanvas(L, lt); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
     else if (L.type === 'shape') {
@@ -329,13 +412,19 @@ ML.Renderer = class {
         }
         if (!drawn) { const gr = sh.grad && sh.grad.on; ctx.save(); if (!gr && sh.fillA != null) ctx.globalAlpha *= sh.fillA; ctx.fillStyle = gr ? gradOf(ctx, sh.grad, L.bw, L.bh) : sh.fill; ctx.fill(p); ctx.restore(); }
       }
-      if (sh.strokeW > 0 && !(opt && opt.fillBox)) { ctx.lineWidth = sh.strokeW; ctx.strokeStyle = sh.strokeColor; ctx.lineJoin = 'round'; ctx.stroke(p); }
+      if (!(opt && opt.fillBox)) strokeShape(ctx, L, p, lt);
     }
     };
+    const bd = !(opt && opt.noBorder) && hasBorder(L);
+    const noSd = () => { ctx.shadowColor = 'transparent'; ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0; };
+    if (bd && L.border.dir !== 'inside') { drawBorder(ctx, L); noSd(); } // bingkai luar dulu: dia yang membawa bayangan
+    ctx.save();
     if (opt && opt.tiles) { // layer diguncang efek: salinan cermin di sekelilingnya menutup tepi yang terbuka
       const [w, h] = opt.tiles;
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { ctx.save(); ctx.translate(i * w, j * h); ctx.scale(i ? -1 : 1, j ? -1 : 1); draw(); ctx.restore(); }
     } else draw();
+    ctx.restore();
+    if (bd && L.border.dir === 'inside') { noSd(); drawBorder(ctx, L); }
     ctx.restore();
   }
 };

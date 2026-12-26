@@ -5,7 +5,8 @@ ML.openEditor = async function (pid) {
   if (!proj) { ML.toast('Proyek tidak ditemukan'); return; }
   try { await ML.media.load(proj); } catch (e) { ML.toast('Sebagian media gagal dimuat'); }
   proj.layers.forEach(ML.snapBox); // proyek lama / hasil impor: hitbox disamakan dengan visual
-  ML.editor = ML.Editor(proj);
+  const ed = ML.editor = ML.Editor(proj);
+  ML.fonts.ready.then(() => { if (ML.editor !== ed) return; ed.E.renderBar(); ed.E.draw(); if (ML.fonts.missing(proj).size) ML.fonts.sheet(ed.E); });
 };
 
 ML.Editor = function (proj) {
@@ -124,14 +125,14 @@ ML.Editor = function (proj) {
     const L = sel();
     if (ptrs.size === 2 && L && !L.locked && inRange(L)) {
       const [a, b] = [...ptrs.values()], q = ML.geom(L, P.t);
-      pm = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x), sx: q.sx * 100, sy: q.sy * 100, rot: q.rot * 180 / Math.PI }; return;
+      pm = Object.assign({ mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x) }, baseSR(L, q)); return;
     }
     const c = toComp(e);
     if (L && !L.locked && L.type !== 'audio' && inRange(L)) {
       const q = ML.geom(L, P.t), cs = Math.cos(q.rot), sn = Math.sin(q.rot);
       const hx = q.x + (q.w * q.sx / 2) * cs - (q.h * q.sy / 2) * sn, hy = q.y + (q.w * q.sx / 2) * sn + (q.h * q.sy / 2) * cs;
       if (Math.hypot(c.x - hx, c.y - hy) * c.k < 20) {
-        pm = { mode: 'handle', cx: q.x, cy: q.y, r0: Math.hypot(c.x - q.x, c.y - q.y) || 1, a0: Math.atan2(c.y - q.y, c.x - q.x), sx: q.sx * 100, sy: q.sy * 100, rot: q.rot * 180 / Math.PI }; return;
+        pm = Object.assign({ mode: 'handle', cx: q.x, cy: q.y, r0: Math.hypot(c.x - q.x, c.y - q.y) || 1, a0: Math.atan2(c.y - q.y, c.x - q.x) }, baseSR(L, q)); return;
       }
     }
     let target = null;
@@ -141,7 +142,8 @@ ML.Editor = function (proj) {
     if (target) {
       if (target.id !== ST.sel) select(target.id);
       const g = ML.geom(target, P.t);
-      pm = { mode: target.locked ? 'locked' : 'move', c0: c, x: g.x, y: g.y, moved: false, L: target };
+      const raw = k => ML.evalAnim(target.p[k], clamp(P.t - target.start, 0, target.dur));
+      pm = { mode: target.locked ? 'locked' : 'move', c0: c, x: target.parent ? raw('x') : g.x, y: target.parent ? raw('y') : g.y, moved: false, L: target };
     } else pm = { mode: 'empty', c0: c, moved: false };
   });
   ov.addEventListener('pointermove', e => {
@@ -158,7 +160,8 @@ ML.Editor = function (proj) {
     } else if (pm.mode === 'move') {
       const dx = c.x - pm.c0.x, dy = c.y - pm.c0.y;
       if (!pm.moved && Math.hypot(dx, dy) * c.k < 4) return; pm.moved = true;
-      cp('move' + pm.L.id); setProp(pm.L, 'x', pm.x + dx); setProp(pm.L, 'y', pm.y + dy); changed(); refreshPanel();
+      const d = pm.L.parent ? ML.parentDelta(pm.L, P.t, dx, dy) : { x: dx, y: dy };
+      cp('move' + pm.L.id); setProp(pm.L, 'x', pm.x + d.x); setProp(pm.L, 'y', pm.y + d.y); changed(); refreshPanel();
     } else if (pm.mode === 'empty' && Math.hypot(c.x - pm.c0.x, c.y - pm.c0.y) * c.k > 4) pm.moved = true;
   });
   const pvUp = e => {
@@ -169,6 +172,13 @@ ML.Editor = function (proj) {
   };
   ov.addEventListener('pointerup', pvUp); ov.addEventListener('pointercancel', pvUp);
 
+  /** skala & putar awal untuk gestur: layer berinduk memakai nilainya sendiri (bukan nilai layar) */
+  function baseSR(L, q) {
+    if (!L.parent) return { sx: q.sx * 100, sy: q.sy * 100, rot: q.rot * 180 / Math.PI };
+    const raw = k => ML.evalAnim(L.p[k], clamp(P.t - L.start, 0, L.dur)); return { sx: raw('sx'), sy: raw('sy'), rot: raw('rot') };
+  }
+  /** sebelum layer induk dihapus: anaknya dilepas tanpa berubah tampilan */
+  function detachFrom(dead) { proj.layers.forEach(l => { if (l.parent && dead.has(l.parent) && !dead.has(l.id)) ML.detach(l); }); }
   function setProp(L, key, v) { ML.setAnim(L.p[key], clamp(P.t - L.start, 0, L.dur), v, eps()); }
 
   splitter.addEventListener('pointerdown', e => {
@@ -412,8 +422,12 @@ ML.Editor = function (proj) {
     const stat = G.p.x.k.length + G.p.y.k.length + G.p.sx.k.length + G.p.sy.k.length + G.p.rot.k.length + G.p.op.k.length === 0;
     const neutral = stat && Math.abs(G.p.x.v - G.bw / 2) < 1e-6 && Math.abs(G.p.y.v - G.bh / 2) < 1e-6 && Math.abs(G.p.sx.v - 100) < 1e-6 && Math.abs(G.p.sy.v - 100) < 1e-6 && Math.abs(G.p.rot.v) < 1e-6 && Math.abs(G.p.op.v - 100) < 1e-6;
     const gx = (G.gid ? proj.layers.find(l => l.id === G.gid) : null), pw = gx ? gx.bw : proj.w, ph = gx ? gx.bh : proj.h;
+    detachFrom(new Set([G.id]));
+    const linked = new Set(kids.filter(c => c.plocal && kids.some(k => k.id === c.parent)).map(c => c.id)); // anak ber-induk di dalam grup: cukup induknya yang ditransform
     for (const c of kids) {
-      if (!neutral) {
+      if (!neutral && linked.has(c.id)) {
+        const gop = G.p.op; if (gop.k.length || Math.abs(gop.v - 100) > 1e-6) { const f = evA(gop, 0) / 100; c.p.op.v *= f; c.p.op.k.forEach(q => { q.v *= f; }); }
+      } else if (!neutral) {
         // terapkan transform grup ke tiap anak (disampel): posisi dihitung dari tengah scene grup
         const ts = new Set([0, c.dur]);
         const addK = (a, off) => (a.k || []).forEach(q => { const t = q.t + off; if (t > 0 && t < c.dur) ts.add(+t.toFixed(6)); });
@@ -439,20 +453,23 @@ ML.Editor = function (proj) {
     renderBar(); changed(true);
     ML.toast(neutral ? 'Grup dibubarkan' : 'Grup dibubarkan. Posisi/skala/rotasi/opacity & efek grup diterapkan ke tiap layer.', 3500);
   }
-  function dupTree(L, newGid) {
-    const C = ML.duplicateLayer(proj, L); if (newGid !== undefined) C.gid = newGid;
-    if (L.type === 'group') proj.layers.filter(k => k.gid === L.id && k !== C).forEach(k => dupTree(k, C.id));
+  function dupTree(L, newGid, map) {
+    const top = !map; map = map || new Map();
+    const C = ML.duplicateLayer(proj, L); if (newGid !== undefined) C.gid = newGid; map.set(L.id, C.id);
+    if (L.type === 'group') proj.layers.filter(k => k.gid === L.id && k !== C).forEach(k => dupTree(k, C.id, map));
+    if (top) relink(map);
     return C;
   }
+  function relink(map) { map.forEach(nid => { const c = proj.layers.find(l => l.id === nid); if (c && c.parent && map.has(c.parent)) c.parent = map.get(c.parent); }); }
   function dupMulti() {
     const ls = multiLayers(); if (!ls.length) return; cp();
-    const made = ls.map(l => dupTree(l).id); ST.multi = made; renderBar(); changed(true);
+    const map = new Map(), made = ls.map(l => dupTree(l, undefined, map).id); relink(map); ST.multi = made; renderBar(); changed(true);
   }
   function delMulti() {
     const ls = multiLayers().filter(l => !l.locked); if (!ls.length) { ML.toast('Pilih layer yang tidak terkunci'); return; }
     cp(); const rm = new Set(); ls.forEach(l => { rm.add(l.id); descIds(l.id).forEach(i => rm.add(i)); });
     rm.forEach(id => { const e = ML.media.els.get(id); if (e) e.pause(); });
-    proj.layers = proj.layers.filter(l => !rm.has(l.id)); ST.multi = []; ST.mm = false; ST.sel = null;
+    detachFrom(rm); proj.layers = proj.layers.filter(l => !rm.has(l.id)); ST.multi = []; ST.mm = false; ST.sel = null;
     renderBar(); P.t = clamp(P.t, 0, P.dur()); changed(true);
   }
 
@@ -480,6 +497,7 @@ ML.Editor = function (proj) {
   function splitSel() {
     const L = sel(); if (!L || !guard(L)) return;
     if (P.t - L.start < 0.02 || L.start + L.dur - P.t < 0.02) { ML.toast('Geser playhead ke dalam layer untuk memotong'); return; }
+    if (proj.layers.some(l => l.parent === L.id && l.plocal)) { ML.toast('Layer ini jadi induk layer lain, tidak bisa dipotong (gerakan anaknya akan putus)', 3500); return; }
     cp(); ML.splitLayer(proj, L, P.t); P.syncMedia(false); changed(true); ML.toast('Layer dipotong');
   }
   function dupSel() { const L = sel(); if (!L) return; cp(); const C = dupTree(L); select(C.id); scheduleSave(); }
@@ -490,7 +508,7 @@ ML.Editor = function (proj) {
   async function delSel() {
     const L = sel(); if (!L || !guard(L)) return;
     cp(); const e = ML.media.els.get(L.id); if (e) e.pause();
-    const dead = descIds(L.id); dead.add(L.id); proj.layers = proj.layers.filter(l => !dead.has(l.id)); ST.sel = null; PN.closePanel(); renderBar(); P.t = clamp(P.t, 0, P.dur()); changed(true);
+    const dead = descIds(L.id); dead.add(L.id); detachFrom(dead); proj.layers = proj.layers.filter(l => !dead.has(l.id)); ST.sel = null; PN.closePanel(); renderBar(); P.t = clamp(P.t, 0, P.dur()); changed(true);
   }
 
   /* ================= transport ================= */
@@ -729,6 +747,7 @@ ML.Editor = function (proj) {
         PN.sec('Tampilan editor'), PN.toggleChips([['mobile', 'Mobile'], ['desk', 'Desktop']], () => ML.uiMode(), v => ML.setUi(v)),
         PN.sec('Snap (magnet) ke playhead, penanda, dan tepi layer'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.snap, v => { ST.snap = v; ML.lsSet('ml.snap', v ? '1' : '0'); }),
         h('button', { class: 'row-btn', html: I('flag') + 'Daftar penanda', onclick: () => { close(); markersSheet(); } }),
+        h('button', { class: 'row-btn', html: I('text') + 'Font (impor / ganti font hilang)', onclick: () => { close(); ML.fonts.sheet(E); } }),
         formatBlock(close), h('p', { class: 'dlg-text', text: 'Sekarang: ' + proj.w + ' × ' + proj.h + ' • ' + proj.fps + ' fps • rasio ' + proj.ratio + ' • durasi ' + ML.fmt(P.dur(), proj.fps) }));
     });
   }

@@ -33,6 +33,11 @@ ML.FXDEF = {
       p=vec2(cs*p.x+sn*p.y,-sn*p.x+cs*p.y);
       gl_FragColor=S(p/u_res+c);}`
   },
+  drawprog: {
+    name: 'Gambar Bertahap (Drawing Progress)', icon: 'fx', special: true, // hanya berlaku pada garis tepi bentuk (dibaca renderer)
+    pmap: [{ id: 'start', kind: 'n', g: 'start' }, { id: 'end', kind: 'n', g: 'end' }],
+    params: [NUM('start', 'Mulai', 0, 100, 0, 0.1, '%'), NUM('end', 'Akhir', 0, 100, 100, 0.1, '%')]
+  },
   motionblur: {
     name: 'Buram Gerak (Motion Blur)', icon: 'fx', special: true,
     params: [NUM('shutter', 'Rana (shutter)', 0, 720, 360, 1, '°'), NUM('samples', 'Sampel', 2, 32, 8, 1)]
@@ -75,7 +80,7 @@ ML.FXDEF = {
       gl_FragColor=S(vUV+pp*disp/u_res);}`
   }
 };
-ML.FX_ORDER = ['tiles', 'oscillate', 'swing', 'motionblur', 'mirror', 'lumakey', 'copybg', 'wave'];
+ML.FX_ORDER = ['tiles', 'oscillate', 'swing', 'motionblur', 'mirror', 'lumakey', 'copybg', 'wave', 'drawprog'];
 
 const XI = {};
 ML.xmlImage = src => { let o = XI[src]; if (!o) { o = XI[src] = { img: new Image(), ok: false }; o.img.onload = () => { o.ok = true; }; o.img.src = 'effects/' + src; } return o.ok ? o.img : null; };

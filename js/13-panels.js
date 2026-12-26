@@ -368,7 +368,7 @@ ML.Panels = function (E) {
             paramRow(L, L.p.ry3, { min: -360, max: 360, step: 1, unit: '°' }, 'Putar 3D sumbu Y (engsel)', 'pry3' + L.id),
             L.k3 === 'camera' ? paramRow(L, L.p.zoom, { min: 10, max: 400, step: 1, unit: '%' }, 'Zoom kamera', 'pzm' + L.id) : null,
             h('div', { class: 'psec', text: 'Sambung ke Null / layer lain (ikut gerakannya)' }),
-            toggleChips([['', 'Tidak ada']].concat(lays.map(x => [x.id, x.name])), () => L.parent || '', v => { L.parent = v || null; }),
+            toggleChips([['', 'Tidak ada']].concat(lays.map(x => [x.id, x.name])), () => L.parent || '', v => { if ((v || null) === (L.parent || null)) return; if (L.plocal) ML.detach(L); L.parent = v || null; delete L.plocal; }),
             ...(L.ph3 ? [h('div', { class: 'psec', text: 'Foto 3D (experimental): mode kedalaman' }), toggleChips([[0, 'Datar'], [1, 'Terang = dekat'], [2, 'Gelap = dekat']], () => L.ph3.mode | 0, v => { L.ph3.mode = v; }), h('div', { class: 'psec', text: 'Posisi & putar foto' })].concat(ML.PH3A.map(([k, lab, mn, mx, u, st]) => paramRow(L, L.p[k], { min: mn, max: mx, step: st, unit: u }, lab, 'p3' + k + L.id)), [h('div', { class: 'psec', text: 'Kamera 3D' })], ML.PH3C.map(([k, lab, mn, mx, u, st]) => paramRow(L, L.p[k], { min: mn, max: mx, step: st, unit: u }, lab, 'p3' + k + L.id))) : []), ...(L.glb ? [h('div', { class: 'psec', text: 'Model 3D (beta)' })].concat([['rx', 'Rotasi X', -360, 360, '°'], ['ry', 'Rotasi Y', -360, 360, '°'], ['rz', 'Rotasi Z', -360, 360, '°'], ['ms', 'Skala model', 5, 300, '%'], ['spin', 'Auto-putar Y', -360, 360, '°/dtk'], ['la', 'Sudut cahaya', -180, 180, '°'], ['amb', 'Cahaya sekitar', 0, 100, '%']].map(([k, lab, mn, mx, u]) => paramRow(L, L.p[k], { min: mn, max: mx, step: 1, unit: u }, lab, 'pg' + k + L.id))) : []), ...(L.glb ? glbMenu(L) : []));
         } else main.append(boxes, pad(L, m, spec), ...(ML.editVer() === 'am' && m === 'scale' ? [h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Balik' }), h('div', { class: 'grp' }, ...[['sx', 'Horizontal'], ['sy', 'Vertikal']].map(([k, n]) => h('button', { class: 'btn soft', style: 'width:auto;margin:0 6px 0 0;padding:0 12px', text: n, onclick: () => { E.cp(); const a = L.p[k]; a.v = -a.v; a.k.forEach(q => { q.v = -q.v; }); E.changed(true); rebuild(); } }))))] : []));
       }, right);
@@ -428,6 +428,12 @@ ML.Panels = function (E) {
           main.append(sec('Border'), plain('Tebal', () => o.strokeW, v => { o.strokeW = clamp(v, 0, 80); }, 0, 40),
             h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Warna' }), inlineColor(() => o.strokeColor, c => { o.strokeColor = c; })));
         }
+        if (L.type === 'image' || L.type === 'video' || L.type === 'group' || L.border) { // bingkai gaya AM (mengikuti tepi foto / grup / bentuk)
+          const bd = () => L.border || (L.border = { w: 0, c: '#ffffff', dir: 'outside' });
+          main.append(sec(L.type === 'shape' || L.type === 'text' ? 'Bingkai (dari AM)' : 'Border'), plain('Tebal', () => L.border ? L.border.w : 0, v => { bd().w = clamp(v, 0, 200); }, 0, 60),
+            h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Warna' }), inlineColor(() => L.border ? L.border.c : '#ffffff', c => { bd().c = c; bd().a = undefined; })),
+            h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Posisi' }), toggleChips([['outside', 'Luar'], ['inside', 'Dalam']], () => (L.border && L.border.dir) || 'outside', v => { bd().dir = v; })));
+        }
         main.append(sec('Bayangan'), toggleChips([[false, 'Mati'], [true, 'Hidup']], () => !!sd.on, v => { sd.on = v; }),
           h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Warna' }), inlineColor(() => sd.c, c => { sd.c = c; })),
           plain('Opasitas', () => sd.a, v => { sd.a = clamp(v, 0, 100); sd.on = true; }, 0, 100),
@@ -448,7 +454,13 @@ ML.Panels = function (E) {
         if (L.type === 'text') {
           const t = L.text, ta = h('textarea', { class: 'txt', rows: 2, oninput: () => { E.cp('txt'); t.text = ta.value; L.name = (ta.value.split('\n')[0] || 'Teks').slice(0, 24); E.changed(); } });
           ta.value = t.text;
-          main.append(ta, h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Font' }), toggleChips([['sans-serif', 'Sans'], ['serif', 'Serif'], ['monospace', 'Mono'], ['cursive', 'Tulis'], ['fantasy', 'Dekor']], () => t.font, v => { t.font = v; })),
+          const fontOpts = [['sans-serif', 'Sans'], ['serif', 'Serif'], ['monospace', 'Mono'], ['cursive', 'Tulis'], ['fantasy', 'Dekor'], ...ML.fonts.list().map(f => ['c:' + f.name, f.name])];
+          const lost = t.custom && !ML.fonts.has(t.custom);
+          if (lost) fontOpts.push(['c:' + t.custom, '⚠ ' + t.custom + ' (hilang)']);
+          main.append(ta, h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Font' }), toggleChips(fontOpts, () => t.custom ? 'c:' + t.custom : t.font, v => { if (v.startsWith('c:')) t.custom = v.slice(2); else { delete t.custom; delete t.amFont; t.font = v; } })),
+            h('div', { class: 'btn-row left' },
+              h('button', { class: 'btn soft', html: I('import') + '<span>Impor font</span>', onclick: async () => { const got = await ML.fonts.pick(); if (!got.length) return; E.cp(); t.custom = got[0]; E.changed(true); if (ST.panel) rebuild(); } }),
+              lost || ML.fonts.used(proj) ? h('button', { class: 'btn soft', text: lost ? 'Ganti font hilang' : 'Font proyek', onclick: () => ML.fonts.sheet(E) }) : null),
             plain('Ukuran', () => t.size, v => { t.size = clamp(v, 8, 800); }, 8, 600),
             h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Gaya' }), h('div', { class: 'grp' }, toggleChips([[1, 'Tebal'], [0, 'Normal']], () => t.bold ? 1 : 0, v => { t.bold = !!v; }), toggleChips([[1, 'Miring'], [0, 'Tegak']], () => t.italic ? 1 : 0, v => { t.italic = !!v; }))),
             h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Rata' }), toggleChips([['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']], () => t.align, v => { t.align = v; })));
@@ -507,7 +519,7 @@ ML.Panels = function (E) {
     el.addEventListener('pointermove', e => {
       if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; let vals;
       const kx = proj.w / (E.box.clientWidth || 1);
-      if (m === 'move') vals = [st.b[0] + dx * kx, st.b[1] + dy * kx];
+      if (m === 'move') { const d = L.parent ? ML.parentDelta(L, L.start + ltOf(L), dx * kx, dy * kx) : { x: dx * kx, y: dy * kx }; vals = [st.b[0] + d.x, st.b[1] + d.y]; }
       else if (m === 'rot') vals = [st.b[0] + dx * 0.5];
       else if (m === 'scale') { const f = Math.exp(dx * 0.006); vals = ST.link ? [st.b[0] * f, st.b[1] * f] : [st.b[0] * f, st.b[1] * Math.exp(-dy * 0.006)]; }
       else if (m === 'anchor') vals = [st.b[0] + dx * kx, st.b[1] + dy * kx];
@@ -656,7 +668,7 @@ ML.Panels = function (E) {
 
   /* ================= Browser Efek ================= */
   const CATS = [['Blur', ['motionblur', 'lensblur', 'streaks'], '#2b4a7a,#1d2b4d'], ['Distorsi/Warp', ['wave', 'mirror', 'mirror2', 'squeeze', 'randdisp', 'randdispv2', 'wavev2', 'pagecurl'], '#1d6a7a,#14334a'], ['Move/Transform', ['oscillate', 'swing', 'swingv2', 'spin', 'offset', 'transform', 'flip3'], '#3d3a7a,#1b1d3d'],
-    ['Ulangi', ['tiles', 'tiles2', 'tiles3'], '#7a2e6a,#2e1540'], ['Matte/Mask/Key', ['lumakey', 'lumakeyv2', 'chroma', 'chromav2', 'chromakeyadv', 'wipe2'], '#6a4a2a,#2a1d14'], ['Warna', ['solidcolor', 'gradoverlay', 'expgamma', 'exposurev2'], '#7a3a2a,#3a1520'], ['Lainnya', ['copybg', 'cchd', 'blink'], '#3a4a5a,#161d28']];
+    ['Ulangi', ['tiles', 'tiles2', 'tiles3'], '#7a2e6a,#2e1540'], ['Matte/Mask/Key', ['lumakey', 'lumakeyv2', 'chroma', 'chromav2', 'chromakeyadv', 'wipe2'], '#6a4a2a,#2a1d14'], ['Warna', ['solidcolor', 'gradoverlay', 'expgamma', 'exposurev2'], '#7a3a2a,#3a1520'], ['Lainnya', ['copybg', 'cchd', 'blink', 'drawprog'], '#3a4a5a,#161d28']];
   ML.FX_CATS = CATS;
   ML.xmlOn = () => ML.editVer() === 'am';
   ML.setXmlOn = v => { ML.lsSet('ml.xmlfx', v ? '1' : '0'); ML.fxThumbCache = null; };
@@ -763,7 +775,9 @@ ML.Panels = function (E) {
       if (ML.uiMode() === 'desk') top.append(ML.uiSwitch());
       return;
     }
-    top.append(ib('back', ST.grp ? 'Keluar grup' : 'Kembali', ST.grp ? E.exitGroup : E.exit), E.nameIn, ib('check', 'Pilih banyak layer', () => E.multiMode(true)), ML.uiSwitch(), ib('film', 'Editor Template (ganti foto/video/teks)', () => ML.tpl && ML.tpl.openEd(E)), ib('gear', 'Pengaturan', E.settingsSheet), celahBtn(null), ib('export', 'Ekspor', E.exportSheet));
+    let fontBtn = null; // tombol Font di menu atas: muncul bila proyek memakai font bernama; merah bila ada yang hilang
+    if (ML.fonts.used(E.proj)) { const n = ML.fonts.missing(E.proj).size; fontBtn = ib('text', n ? n + ' font hilang' : 'Font', () => ML.fonts.sheet(E)); if (n) fontBtn.classList.add('font-warn'); }
+    top.append(ib('back', ST.grp ? 'Keluar grup' : 'Kembali', ST.grp ? E.exitGroup : E.exit), E.nameIn, ...(fontBtn ? [fontBtn] : []), ib('check', 'Pilih banyak layer', () => E.multiMode(true)), ML.uiSwitch(), ib('film', 'Editor Template (ganti foto/video/teks)', () => ML.tpl && ML.tpl.openEd(E)), ib('gear', 'Pengaturan', E.settingsSheet), celahBtn(null), ib('export', 'Ekspor', E.exportSheet));
   }
   function renderTools() {
     const L = E.sel(), host = E.tools; host.replaceChildren();

@@ -581,3 +581,7 @@ body.desk .home-top{padding-left:max(14px,calc(50% - 450px));padding-right:max(1
 .sheet .prow .plab{color:#3d4259;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :root[data-theme="dark"] .sheet .prow .plab{color:#cdd1ea}
 @media (max-width:430px){.editor .ed-top{gap:2px}.editor .ed-top>.icon-btn{width:32px}}
+/* v0.5.27 font */
+.font-miss{border:1px solid rgba(255,90,120,.45);border-radius:12px;padding:10px 12px;margin:8px 0}.font-miss .btn-row{margin-top:8px}.font-or{display:block;margin-top:8px;opacity:.7}
+.font-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0}.font-row span{font-size:18px;word-break:break-all}
+.ed-top .icon-btn.font-warn{position:relative;color:#ff5a78}.ed-top .icon-btn.font-warn::after{content:"";position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#ff3b5c}

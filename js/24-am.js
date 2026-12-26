@@ -22,10 +22,10 @@ async function load() {
 }
 const defaults = def => { const o = {}; def.params.forEach(p => { o[p.id] = p.pt ? { x: p.def.x, y: p.def.y } : p.def; }); return o; };
 /* bangun Path2D dari hasil getPath, lalu skala agar pas dengan kotak layer w x h */
-ML.amShapePath = (sh, w, h) => {
+ML.amShapePath = (sh, w, h, out) => { // out: perekam garis pengganti Path2D (opsional)
   const d = ML.AM_SHAPES[sh.am.id]; if (!d) return null;
   let pts; try { pts = d.fn(sh.am.p); } catch (e) { return null; } if (!Array.isArray(pts)) return null;
-  const P = new Path2D(); let first = null, prev = null, open = false, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const P = out || new Path2D(); let first = null, prev = null, open = false, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   const bb = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
   const ops = [];
   pts.forEach(q => {

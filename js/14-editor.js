@@ -6,14 +6,14 @@ ML.openEditor = async function (pid) {
   try { await ML.media.load(proj); } catch (e) { ML.toast('Sebagian media gagal dimuat'); }
   proj.layers.forEach(ML.snapBox); // proyek lama / hasil impor: hitbox disamakan dengan visual
   const ed = ML.editor = ML.Editor(proj);
-  ML.fonts.ready.then(() => { if (ML.editor !== ed) return; ed.E.renderBar(); ed.E.draw(); if (ML.fonts.missing(proj).size) ML.fonts.sheet(ed.E); });
+  ML.fonts.ready.then(() => { if (ML.editor !== ed) return; ed.E.renderBar(); ed.E.draw(); if (ML.fonts.missing(proj).size) ML.tpl.openEd(ed.E, { focus: 'font' }); });
 };
 
 ML.Editor = function (proj) {
   const h = ML.h, I = ML.icon, P = ML.player, clamp = ML.clamp;
   P.init(proj); proj.layers.forEach(ML.ensureLayer);
   const rend = new ML.Renderer();
-  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', pvH: Math.round(innerHeight * (ML.uiMode() === 'desk' ? 0.5 : 0.34)), desk: ML.uiMode() === 'desk', big: false, kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
+  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', pvH: Math.round(innerHeight * (ML.uiMode() === 'desk' ? 0.5 : 0.34)), desk: ML.uiMode() === 'desk', kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
   const undo = [], redo = []; let lastKey = null, lastTime = 0, dirty = false, saveT = 0, updT = 0;
   const sel = () => proj.layers.find(l => l.id === ST.sel) || null;
   const eps = () => 0.5 / proj.fps;
@@ -32,7 +32,7 @@ ML.Editor = function (proj) {
   const splitter = h('div', { class: 'splitter' }, h('i'));
   const bFlag = btn('flag', '', () => addMarker());
   const flagUpd = () => bFlag.classList.toggle('act', proj.markers.some(m => Math.abs(m.t - P.t) < 1 / proj.fps));
-  const transport = h('div', { class: 'transport' }, bUndo, bRedo, btn('prev', '', () => gotoMarker(-1)), bPlay, btn('next', '', () => gotoMarker(1)), bFlag, h('button', { class: 'icon-btn', title: 'Keyframe sebelumnya', text: '◀◆', onclick: () => gotoKey(-1) }), h('button', { class: 'icon-btn', title: 'Keyframe berikutnya', text: '◆▶', onclick: () => gotoKey(1) }), btn('expand', '', () => { ST.big = !ST.big; ST.pvH = Math.round(innerHeight * (ST.big ? (ST.desk ? 0.65 : 0.55) : (ST.desk ? 0.5 : 0.34))); layoutPv(); }));
+  const transport = h('div', { class: 'transport' }, bUndo, bRedo, btn('prev', '', () => gotoMarker(-1)), bPlay, btn('next', '', () => gotoMarker(1)), bFlag, h('button', { class: 'icon-btn', title: 'Keyframe sebelumnya', text: '◀◆', onclick: () => gotoKey(-1) }), h('button', { class: 'icon-btn', title: 'Keyframe berikutnya', text: '◆▶', onclick: () => gotoKey(1) }), h('button', { class: 'icon-btn', title: 'Preview penuh', 'aria-label': 'Preview penuh', html: I('expand'), onclick: () => ML.prv.full({ proj }) }));
   const ruler = h('canvas', { class: 'ruler' }), inner = h('div', { class: 'tl-inner' }), lheads = h('div', { class: 'lheads' }), lanes = h('div', { class: 'lanes' }, inner, lheads);
   const chip = h('div', { class: 'ph-chip' }), phLine = h('div', { class: 'ph-line' });
   const hint = h('div', { class: 'tl-hint', text: 'Ketuk + untuk menambah video, foto, audio, teks, atau bentuk' });
@@ -747,7 +747,6 @@ ML.Editor = function (proj) {
         PN.sec('Tampilan editor'), PN.toggleChips([['mobile', 'Mobile'], ['desk', 'Desktop']], () => ML.uiMode(), v => ML.setUi(v)),
         PN.sec('Snap (magnet) ke playhead, penanda, dan tepi layer'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.snap, v => { ST.snap = v; ML.lsSet('ml.snap', v ? '1' : '0'); }),
         h('button', { class: 'row-btn', html: I('flag') + 'Daftar penanda', onclick: () => { close(); markersSheet(); } }),
-        h('button', { class: 'row-btn', html: I('text') + 'Font (impor / ganti font hilang)', onclick: () => { close(); ML.fonts.sheet(E); } }),
         formatBlock(close), h('p', { class: 'dlg-text', text: 'Sekarang: ' + proj.w + ' × ' + proj.h + ' • ' + proj.fps + ' fps • rasio ' + proj.ratio + ' • durasi ' + ML.fmt(P.dur(), proj.fps) }));
     });
   }
@@ -763,21 +762,19 @@ ML.Editor = function (proj) {
     return h('div', {}, PN.sec('Resolusi ekspor'), chips([[0, 'Sama proyek (' + Math.min(proj.w, proj.h) + 'p)'], [480, '480p'], [720, '720p'], [1080, '1080p'], [1440, '2K'], [2160, '4K']], () => EXP.short, v => { EXP.short = v; }),
       PN.sec('Frame rate ekspor'), chips([[0, 'Sama proyek (' + proj.fps + ')'], [24, '24'], [30, '30'], [60, '60'], [120, '120']], () => EXP.fps, v => { EXP.fps = v; }), info, warn, go);
   }
-  function exportSheet() { ML.exportScreen({ proj, P, save, exportVideo, draw }); }
+  function exportSheet() { ML.exportScreen({ proj, P, save, exportVideo, saveVideo, draw }); }
   async function exportVideo(o = {}) {
     if (!P.dur()) { ML.toast('Proyek masih kosong'); return; }
-    P.pause(); const ctl = {}; let running = true; ML.exportChecker = !o.alpha;
-    const fill = h('i'), txt = h('div', { class: 'dlg-text', text: 'Menyiapkan…' });
-    const sh = ML.sheet('Mengekspor video', body => body.append(txt, h('div', { class: 'prog' }, fill),
-      h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost', text: 'Batal', onclick: () => ctl.cancel && ctl.cancel() }))), { onClose: () => { if (running && ctl.cancel) ctl.cancel(); } });
+    P.pause();
+    const r = ML.prv.cached(proj, o, 'exp') || await ML.prv.renderVideo(proj, o); // hasil Pre-Export yang masih cocok langsung disimpan
+    if (r) await saveVideo(r);
+    draw();
+  }
+  async function saveVideo(r) {
     try {
-      const r = await (o.alpha ? ML.exportWebmAlpha : ML.exportVideo)(proj, { fps: o.fps || proj.fps, w: o.w, h: o.h, audio: o.audio }, (p, info) => { fill.style.width = (p * 100).toFixed(1) + '%'; txt.textContent = Math.round(p * 100) + '% • ' + (info || 'jangan tutup aplikasi'); }, ctl);
-      running = false; sh.close();
-      if (!r) { ML.exportChecker = false; ML.toast('Ekspor dibatalkan'); return; }
       ML.toast('Menyimpan video…'); const loc = await ML.saveBlob(r.blob, ML.exportFileName(proj, r.ext), r.mime);
       ML.toast('Video tersimpan: ' + loc + (r.note ? ' — ' + r.note : ''), r.note ? 7000 : 5000);
-    } catch (e) { running = false; sh.close(); ML.toast('Gagal ekspor: ' + e.message, 4500); }
-    ML.exportChecker = false; draw();
+    } catch (e) { ML.toast('Gagal menyimpan: ' + e.message, 4500); }
   }
 
   /* ================= keluar & siklus hidup ================= */
@@ -785,7 +782,7 @@ ML.Editor = function (proj) {
     P.pause(); P.onframe = null; P.onstate = null; clearTimeout(saveT);
     window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey);
     try { await save(true); } catch (e) { /* abaikan */ }
-    rend.dispose(); ML.media.dispose(); ML.editor = null; ML.onRootBack = ML.homeBack;
+    ML.prv.clear(); rend.dispose(); ML.media.dispose(); ML.editor = null; ML.onRootBack = ML.homeBack;
     ML.home.show();
   }
   function setUi() {

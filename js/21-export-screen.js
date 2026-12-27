@@ -44,7 +44,7 @@ ML.exportScreen = A => {
   const OPTS = [['video', 'video', 'Video MP4', () => dims().join('×') + ' • ' + FPS() + ' fps' + (st.alpha ? (st.alpha === 1 ? ' • WebM transparan + audio' : ' • WebM transparan tanpa audio') : '')], ['link', 'export', 'Bagikan via Link', () => 'Maks 6 MB'], ['pack', 'layers', 'Paket Proyek (.ml)', () => 'dengan media asli'], ['drive', 'export', 'Google Drive', () => 'Simpan ke Drive'],
     ['xml', 'export', 'XML Alight Motion (.xml)', () => 'layer, efek & keyframe, sinkron mode AM'],
     ['png', 'image', 'Frame Saat Ini sebagai PNG', null], ['jpg', 'image', 'Frame Saat Ini sebagai JPG', null], ['seq', 'image', 'Urutan Gambar', () => 'PNG ' + FPS() + ' fps (ZIP)'], ['gif', 'image', 'GIF', () => 'animasi, maks 10 dtk']];
-  const list = h('div'), draw = () => list.replaceChildren(...OPTS.map(([k, ic, t, sub]) => h('button', { class: 'opt' + (st.opt === k ? ' on' : ''), onclick: () => { st.opt = k; draw(); size.textContent = est(); } },
+  const list = h('div'), draw = () => list.replaceChildren(...OPTS.map(([k, ic, t, sub]) => h('button', { class: 'opt' + (st.opt === k ? ' on' : ''), onclick: () => { st.opt = k; bPre.hidden = k !== 'video'; draw(); size.textContent = est(); } },
     h('span', { class: 'rd' }), h('span', { html: I(ic) }), h('span', { style: 'flex:1' }, h('b', { text: t }), sub ? h('small', { text: sub() }) : '')))); draw(); size.textContent = est();
   const frame = (t, w, hh, ck) => { const r = new ML.Renderer(), cv = document.createElement('canvas'); cv.width = w; cv.height = hh; r.render(cv, proj, t, { maxSamples: 16, checker: ck }); try { r.dispose(); } catch (e) { /* abaikan */ } return cv; };
   const seek = (el, t) => new Promise(r => { if (!el || el.readyState < 1) return r(); const d = () => { el.removeEventListener('seeked', d); r(); }; el.addEventListener('seeked', d); el.currentTime = t; setTimeout(d, 600); });
@@ -70,9 +70,10 @@ ML.exportScreen = A => {
     } catch (e) { ML.toast('Gagal ekspor: ' + e.message, 4500); }
     finally { ML.exporting = false; P.seek(t0); sh.close(); }
   }
+  const vopts = () => ({ w: dims()[0], h: dims()[1], fps: FPS(), alpha: !!st.alpha, audio: st.alpha === 1 });
   async function go() {
     const k = st.opt; if (!dur() && !['pack', 'drive', 'link', 'xml'].includes(k)) { ML.toast('Proyek masih kosong'); return; }
-    if (k === 'video') { close(); A.exportVideo({ w: dims()[0], h: dims()[1], fps: FPS(), alpha: !!st.alpha, audio: st.alpha === 1 }); return; }
+    if (k === 'video') { close(); A.exportVideo(vopts()); return; }
     await A.save(true);
     if (k === 'link') { close(); ML.share.export(proj); return; }
     if (k === 'drive') { close(); ML.gdrive.export(proj); return; }
@@ -83,6 +84,16 @@ ML.exportScreen = A => {
       else await frames(k);
     } catch (e) { ML.toast('Gagal ekspor: ' + e.message, 4500); }
   }
+  /* Pre-Export: render dengan setelan ekspor, tonton hasilnya, baru simpan (tanpa render ulang) */
+  async function preExport() {
+    if (!dur()) { ML.toast('Proyek masih kosong'); return; }
+    await A.save(true);
+    const o = vopts(), r = await ML.prv.make(proj, o, 'exp', 'Pre-Export');
+    if (!r) return;
+    const mb = r.blob.size / 1e6;
+    ML.prv.full({ proj, result: r, info: o.w + '×' + o.h + ' • ' + o.fps + ' fps • ' + (mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb.toFixed(1) + ' MB'), onSave: () => A.saveVideo(r), onClose: () => A.draw() });
+  }
+  const bPre = h('button', { class: 'btn soft', text: 'Pre-Export', onclick: preExport });
   const pg = h('div', { class: 'pg' });
   const close = () => pg.remove();
   pg.append(h('div', { class: 'pg-top' }, h('button', { class: 'icon-btn dark', html: I('x'), onclick: close }), h('b', { text: 'Ekspor & Bagikan' })),
@@ -91,6 +102,6 @@ ML.exportScreen = A => {
       sel([[0, 'Resolusi: sama proyek (' + Math.min(proj.w, proj.h) + 'p)'], [480, '480p'], [720, '720p (HD)'], [1080, '1080p (FHD)'], [1440, '1440p (2K)'], [2160, '2160p (4K)']], () => st.short, v => { st.short = v; draw(); }),
       sel([[0, 'Frame rate: sama proyek (' + proj.fps + ' fps)'], [24, '24 fps'], [30, '30 fps'], [60, '60 fps'], [120, '120 fps']], () => st.fps, v => { st.fps = v; draw(); }),
       sel([[0, 'Latar video: sesuai proyek (MP4)'], [1, 'Transparan WebM (+ audio)'], [2, 'Transparan WebM (tanpa audio)']], () => st.alpha, v => { st.alpha = v; draw(); }), list),
-    h('div', { class: 'pg-foot' }, h('button', { class: 'btn primary', text: 'Ekspor', onclick: go })));
+    h('div', { class: 'pg-foot' }, bPre, h('button', { class: 'btn primary', text: 'Ekspor', onclick: go })));
   ML.$('#overlays').append(pg);
 };

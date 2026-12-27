@@ -460,7 +460,7 @@ ML.Panels = function (E) {
           main.append(ta, h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Font' }), toggleChips(fontOpts, () => t.custom ? 'c:' + t.custom : t.font, v => { if (v.startsWith('c:')) t.custom = v.slice(2); else { delete t.custom; delete t.amFont; t.font = v; } })),
             h('div', { class: 'btn-row left' },
               h('button', { class: 'btn soft', html: I('import') + '<span>Impor font</span>', onclick: async () => { const got = await ML.fonts.pick(); if (!got.length) return; E.cp(); t.custom = got[0]; E.changed(true); if (ST.panel) rebuild(); } }),
-              lost || ML.fonts.used(proj) ? h('button', { class: 'btn soft', text: lost ? 'Ganti font hilang' : 'Font proyek', onclick: () => ML.fonts.sheet(E) }) : null),
+              lost || ML.fonts.used(proj) ? h('button', { class: 'btn soft', text: lost ? 'Ganti font hilang' : 'Font proyek', onclick: () => ML.tpl.openEd(E, { focus: 'font' }) }) : null),
             plain('Ukuran', () => t.size, v => { t.size = clamp(v, 8, 800); }, 8, 600),
             h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Gaya' }), h('div', { class: 'grp' }, toggleChips([[1, 'Tebal'], [0, 'Normal']], () => t.bold ? 1 : 0, v => { t.bold = !!v; }), toggleChips([[1, 'Miring'], [0, 'Tegak']], () => t.italic ? 1 : 0, v => { t.italic = !!v; }))),
             h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Rata' }), toggleChips([['left', 'Kiri'], ['center', 'Tengah'], ['right', 'Kanan']], () => t.align, v => { t.align = v; })));
@@ -766,18 +766,16 @@ ML.Panels = function (E) {
     if (ST.panel) {
       top.append(ib('back', 'Kembali', closePanel), h('div', { class: 'top-title', text: TITLES[ST.panel.kind] }));
       if (ST.panel.kind === 'fx') top.append(ib('plus', 'Tambahkan efek', () => effectBrowser(E.sel())), ib('copyAll', 'Salin semua efek', () => fxCopy(E.sel())), ib('paste', 'Tempel efek', () => fxPaste(E.sel())));
-      if (ML.uiMode() === 'desk') top.append(ML.uiSwitch());
       return;
     }
     if (L) {
       const nm = h('input', { class: 'ed-name', type: 'text', value: L.name, oninput: e => { E.cp('nm' + L.id); L.name = e.target.value; E.scheduleSave(); }, onchange: () => E.buildLanes() });
       top.append(ib('back', 'Batal pilih layer', () => E.select(null)), nm, ib('copy', 'Duplikat layer', E.dupSel), ib('trash', 'Hapus layer', E.delSel), ...(ML.hasVisual(L) ? [celahBtn(L)] : []), ib('more', 'Menu layer', layerMenu));
-      if (ML.uiMode() === 'desk') top.append(ML.uiSwitch());
       return;
     }
-    let fontBtn = null; // tombol Font di menu atas: muncul bila proyek memakai font bernama; merah bila ada yang hilang
-    if (ML.fonts.used(E.proj)) { const n = ML.fonts.missing(E.proj).size; fontBtn = ib('text', n ? n + ' font hilang' : 'Font', () => ML.fonts.sheet(E)); if (n) fontBtn.classList.add('font-warn'); }
-    top.append(ib('back', ST.grp ? 'Keluar grup' : 'Kembali', ST.grp ? E.exitGroup : E.exit), E.nameIn, ...(fontBtn ? [fontBtn] : []), ib('check', 'Pilih banyak layer', () => E.multiMode(true)), ML.uiSwitch(), ib('film', 'Editor Template (ganti foto/video/teks)', () => ML.tpl && ML.tpl.openEd(E)), ib('gear', 'Pengaturan', E.settingsSheet), celahBtn(null), ib('export', 'Ekspor', E.exportSheet));
+    const bTpl = ib('film', 'Editor Template (ganti foto/video/teks/font)', () => ML.tpl && ML.tpl.openEd(E)); // Font ada di Editor Template; titik merah = ada font hilang
+    if (ML.fonts.missing(E.proj).size) bTpl.classList.add('font-warn');
+    top.append(ib('back', ST.grp ? 'Keluar grup' : 'Kembali', ST.grp ? E.exitGroup : E.exit), E.nameIn, ib('check', 'Pilih banyak layer', () => E.multiMode(true)), bTpl, ib('gear', 'Pengaturan', E.settingsSheet), celahBtn(null), ib('export', 'Ekspor', E.exportSheet));
   }
   function renderTools() {
     const L = E.sel(), host = E.tools; host.replaceChildren();

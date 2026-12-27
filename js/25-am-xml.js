@@ -733,7 +733,7 @@ ML.importAMXML = async files => {
   proj.layers.forEach(ML.ensureLayer);
   await ML.db.putProject(proj);
   ML.amUnknown.forEach(t => rep.fxApprox.push('Kurva AM belum dikenal (dibuat linear, data asli disimpan): ' + t)); ML.amUnknown.clear();
-  rep.fontSub.forEach(f => rep.fxApprox.unshift('font “' + f + '” belum ada: impor atau ganti lewat tombol Font di proyek'));
+  rep.fontSub.forEach(f => rep.fxApprox.unshift('font “' + f + '” belum ada: impor atau ganti lewat Editor Template → Font'));
   if (rep.noColorBorder) rep.fxApprox.unshift(rep.noColorBorder + ' bingkai tanpa warna di XML dibuat putih (bisa diganti di Border & Bayangan)');
   delete rep.fontSub;
   rep.id = id; rep.missingMedia = [...new Set(rep.missingMedia)]; rep.unreadable = [...new Set(rep.unreadable)];

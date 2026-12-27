@@ -154,7 +154,7 @@ ML.Renderer = class {
     const ctx = target.getContext('2d');
     if (!opts.rootGid) ML.renderProj = proj; // pencarian induk (parent) untuk proyek yang bukan milik pemutar
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    if (proj.bg === 'transparent') { ctx.clearRect(0, 0, W, H); if (opts.checker || ML.exportChecker) ML.drawChecker(ctx, W, H); } else { ctx.fillStyle = proj.bg; ctx.fillRect(0, 0, W, H); }
+    if (proj.bg === 'transparent') { ctx.clearRect(0, 0, W, H); if (!proj.isGroup && (opts.checker || ML.exportChecker)) ML.drawChecker(ctx, W, H); } else { ctx.fillStyle = proj.bg; ctx.fillRect(0, 0, W, H); }
     const rg = opts.rootGid || null; // layer ber-gid dirender di dalam grupnya; rootGid = grup yang sedang dirender / dibuka di editor
     // MASK: bila ada layer bermode mask dan latar tidak transparan, tumpukan layer digambar di kanvas transparan dulu agar mask tidak ikut menghapus latar
     const useStack = proj.bg !== 'transparent' && proj.layers.some(L => (L.gid || null) === rg && !L.hidden && /^mask_/.test(L.blend || ''));
@@ -333,7 +333,7 @@ ML.Renderer = class {
     const cw = Math.max(2, Math.round(iw * q)), ch = Math.max(2, Math.round(ih * q));
     const gm = this.gcv || (this.gcv = new WeakMap()); let cv = gm.get(L); if (!cv) { cv = mkCv(); gm.set(L, cv); }
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
-    const sub = { w: iw, h: ih, fps: proj.fps, dur: proj.dur, bg: 'transparent', layers: kids };
+    const sub = { w: iw, h: ih, fps: proj.fps, dur: proj.dur, bg: 'transparent', layers: kids, isGroup: true };
     const r = this.sr || (this.sr = new ML.Renderer(this.fx)), sa = ML.fxAdj, sc = ML.fxCtx;
     try { r.render(cv, sub, tt, { maxSamples: this.maxSamples, rootGid: L.id }); } finally { ML.fxAdj = sa; ML.fxCtx = sc; }
     return cv;

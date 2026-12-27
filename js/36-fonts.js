@@ -66,32 +66,27 @@ const F = ML.fonts = {
     }
   },
 
-  /** lembar "Font": ganti font hilang, impor, hapus */
-  sheet(E) {
-    const h = ML.h, proj = E.proj, GEN = [['sans-serif', 'Sans'], ['serif', 'Serif'], ['monospace', 'Mono'], ['cursive', 'Tulis'], ['fantasy', 'Dekor']];
-    ML.sheet('Font', body => {
-      const done = () => { E.changed(true); if (E.ST.panel) ML.editor.panels.rebuild(); E.renderBar(); draw(); };
-      const apply = (layers, to) => { E.cp(); F.assign(layers, to); done(); };
-      const draw = () => {
-        const miss = F.missing(proj), have = F.list(), kids = [];
-        if (miss.size) {
-          kids.push(h('p', { class: 'dlg-text', text: 'Font berikut dipakai proyek ini tetapi belum ada di aplikasi. Sementara dipakai font pengganti.' }));
-          for (const [name, ls] of miss) kids.push(h('div', { class: 'font-miss' },
-            h('div', { class: 'minfo' }, h('b', { text: name }), h('small', { text: ls.length + ' layer teks' })),
-            h('div', { class: 'btn-row left' }, h('button', { class: 'btn primary', text: 'Impor file font', onclick: async () => { const got = await F.pick(); if (!got.length) return; const same = got.find(n => n.toLowerCase() === name.toLowerCase()); if (!same) apply(ls, got[0]); else done(); } })),
-            h('small', { class: 'font-or', text: 'atau ganti dengan:' }),
-            h('div', { class: 'chips sm' }, have.map(f => h('button', { class: 'chip', text: f.name, onclick: () => apply(ls, f.name) })), GEN.map(([v, l]) => h('button', { class: 'chip', text: l, onclick: () => apply(ls, { generic: v }) })))));
-        } else kids.push(h('p', { class: 'dlg-text', text: 'Tidak ada font yang hilang di proyek ini.' }));
-        kids.push(h('button', { class: 'btn soft wide', text: 'Impor font (.ttf / .otf)', onclick: async () => { if ((await F.pick()).length) done(); } }));
-        if (have.length) {
-          kids.push(h('p', { class: 'dlg-text', text: 'Font terpasang (pilih di layer teks → Edit Teks → Font):' }));
-          for (const f of have) kids.push(h('div', { class: 'font-row' }, h('span', { text: f.name, style: 'font-family:"' + f.name + '"' }),
-            h('button', { class: 'icon-btn', title: 'Hapus font', html: ML.icon('trash'), onclick: () => ML.confirmTap('Ketuk sekali lagi untuk menghapus font “' + f.name + '”', async () => { await F.remove(f.name); done(); }) })));
-        }
-        body.replaceChildren(...kids);
-      };
-      draw();
-    });
+  /** bagian "Font" di Editor Template: ganti font hilang, impor, hapus. ctx: { proj, before(), after() } */
+  view(ctx) {
+    const h = ML.h, proj = ctx.proj, GEN = [['sans-serif', 'Sans'], ['serif', 'Serif'], ['monospace', 'Mono'], ['cursive', 'Tulis'], ['fantasy', 'Dekor']];
+    const done = () => ctx.after();
+    const apply = (layers, to) => { ctx.before(); F.assign(layers, to); done(); };
+    const miss = F.missing(proj), have = F.list(), kids = [h('div', { class: 'tpl-sec', text: 'Font' })];
+    if (miss.size) {
+      kids.push(h('p', { class: 'dlg-text', text: 'Font berikut dipakai proyek ini tetapi belum ada di aplikasi. Sementara dipakai font pengganti.' }));
+      for (const [name, ls] of miss) kids.push(h('div', { class: 'font-miss' },
+        h('div', { class: 'minfo' }, h('b', { text: name }), h('small', { text: ls.length + ' layer teks' })),
+        h('div', { class: 'btn-row left' }, h('button', { class: 'btn primary', text: 'Impor file font', onclick: async () => { const got = await F.pick(); if (!got.length) return; const same = got.find(n => n.toLowerCase() === name.toLowerCase()); if (!same) apply(ls, got[0]); else done(); } })),
+        h('small', { class: 'font-or', text: 'atau ganti dengan:' }),
+        h('div', { class: 'chips sm' }, have.map(f => h('button', { class: 'chip', text: f.name, onclick: () => apply(ls, f.name) })), GEN.map(([v, l]) => h('button', { class: 'chip', text: l, onclick: () => apply(ls, { generic: v }) })))));
+    }
+    kids.push(h('button', { class: 'btn soft wide', html: ML.icon('import') + '<span>Impor font (.ttf / .otf)</span>', onclick: async () => { if ((await F.pick()).length) done(); } }));
+    if (have.length) {
+      kids.push(h('p', { class: 'dlg-text', text: 'Font terpasang (pilih di layer teks → Edit Teks → Font):' }));
+      for (const f of have) kids.push(h('div', { class: 'font-row' }, h('span', { text: f.name, style: 'font-family:"' + f.name + '"' }),
+        h('button', { class: 'icon-btn', title: 'Hapus font', html: ML.icon('trash'), onclick: () => ML.confirmTap('Ketuk sekali lagi untuk menghapus font “' + f.name + '”', async () => { await F.remove(f.name); done(); }) })));
+    }
+    return h('div', { class: 'tpl-font' }, kids);
   }
 };
 

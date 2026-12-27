@@ -66,8 +66,8 @@ function groupsOf(list) {
   return [...m.values()].filter(g => g.slots.length >= 2);
 }
 
-/** ctx: { proj, before(), after(structure), close?() } */
-function ui(ctx) {
+/** ctx: { proj, before(), after(structure), close?() }  opt: { focus: 'font' } */
+function ui(ctx, opt = {}) {
   const proj = ctx.proj;
   let mode = ML.lsGet('ml.tplfit') || 'fill'; if (!FIT.some(f => f[0] === mode)) mode = 'fill';
   let host = null, busy = false;
@@ -164,19 +164,24 @@ function ui(ctx) {
 
   function render() {
     if (!host) return;
-    const S = slotsOf(proj), empty = S.media.filter(s => s.ph).length;
+    const S = slotsOf(proj), empty = S.media.filter(s => s.ph).length, lost = ML.fonts.missing(proj).size;
+    const fonts = ML.fonts.view({ proj, before: () => ctx.before(), after: () => { ctx.after(true); render(); } });
     host.replaceChildren(...[
       h('p', { class: 'dlg-text', html: '<b>' + S.media.length + '</b> slot media' + (empty ? ' (<b>' + empty + '</b> masih kosong)' : '') + ' • <b>' + S.text.length + '</b> teks. Posisi, ukuran, gerakan, dan efek slot tidak berubah.' }),
+      h('button', { class: 'btn primary wide', html: I('expand') + '<span>Preview penuh</span>', onclick: () => ML.prv.full({ proj }) }),
+      lost ? fonts : null,
       h('div', { class: 'chips sm tpl-chips' }, ...FIT.map(f => h('button', { class: 'chip' + (mode === f[0] ? ' on' : ''), text: f[1], onclick: () => { mode = f[0]; ML.lsSet('ml.tplfit', mode); render(); } }))),
       S.media.length ? h('button', { class: 'btn soft wide', html: I('import') + '<span>Isi otomatis dari banyak file</span>', onclick: autoFill }) : null,
       (() => { const gs = groupsOf(S.media), inG = new Set(); gs.forEach(g => g.slots.forEach(x => inG.add(x))); const single = S.media.filter(x => !inG.has(x));
         return [gs.length ? h('div', { class: 'tpl-sec', text: 'Media yang sama (isi sekaligus atau satu-satu)' }) : null, ...gs.map(groupCard),
           single.length ? h('div', { class: 'tpl-sec', text: gs.length ? 'Media lainnya' : 'Media' }) : null, ...single.map(mediaRow)]; })(),
       S.text.length ? h('div', { class: 'tpl-sec', text: 'Teks' }) : null, ...S.text.map(textRow),
-      !S.media.length && !S.text.length ? h('p', { class: 'empty', text: 'Proyek ini belum punya layer media atau teks.' }) : null].flat().filter(Boolean));
+      !S.media.length && !S.text.length ? h('p', { class: 'empty', text: 'Proyek ini belum punya layer media atau teks.' }) : null,
+      lost ? null : fonts].flat().filter(Boolean));
     host.querySelectorAll('.tpl-txt').forEach(e => { e.style.height = 'auto'; e.style.height = Math.min(160, e.scrollHeight) + 'px'; });
   }
   ML.sheet('Editor Template', body => { host = body; render(); }, { cls: 'tpl', onClose: () => { host = null; if (ctx.close) ctx.close(); } });
+  if (opt.focus === 'font' && !ML.fonts.missing(proj).size) setTimeout(() => { const el = host && host.querySelector('.tpl-font'); if (el) el.scrollIntoView({ block: 'start' }); }, 60);
 }
 
 ML.tpl = {
@@ -190,14 +195,14 @@ ML.tpl = {
     let st = 0;
     const save = async () => { clearTimeout(st); proj.updatedAt = Date.now(); proj.dur = ML.duration(proj); proj.size = ML.media.total() + JSON.stringify(proj.layers).length; await ML.db.putProject(proj); };
     ui({ proj, before() { /* tanpa undo di luar editor */ }, after() { clearTimeout(st); st = setTimeout(save, 400); },
-      async close() { await save(); ML.media.dispose(); if (ML.home && ML.home.show) ML.home.show(); } });
+      async close() { await save(); ML.prv.clear(); ML.media.dispose(); if (ML.home && ML.home.show) ML.home.show(); } });
   },
   /** dari dalam editor: undo/redo + render ulang ikut editor */
-  openEd(E) {
+  openEd(E, opt) {
     if (!E) { ML.toast('Editor belum siap'); return; }
     const P = E.P;
     ui({ proj: E.proj, before(key) { E.cp(key); },
-      after(structure) { P.syncMedia(false); E.changed(!!structure); if (E.renderBar) E.renderBar(); if (E.ST.panel && ML.editor && ML.editor.panels) ML.editor.panels.rebuild(); } });
+      after(structure) { P.syncMedia(false); E.changed(!!structure); if (E.renderBar) E.renderBar(); if (E.ST.panel && ML.editor && ML.editor.panels) ML.editor.panels.rebuild(); } }, opt);
   }
 };
 })();

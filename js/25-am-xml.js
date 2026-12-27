@@ -582,7 +582,7 @@ ML.importAMXML = async files => {
       }
     }
     const sd = kid('shadow');
-    if (sd) { const c = color(sd, '#99000000'); Ly.shadow = { on: true, c: hexOf(c), a: Math.round(c.a / 255 * 100), b: size(sd, 10), x: 0, y: 0 }; }
+    if (sd) { const c = color(sd, '#e6000000'); Ly.shadow = { on: true, c: hexOf(c), a: Math.round(c.a / 255 * 100), b: size(sd, 10), x: 0, y: 0 }; }
   };
   const grpFxNoted = new Set(), gidMap = new Map();
   const byAm = new Map(), links = []; // id AM -> layer MotionLyn, dan daftar anak yang perlu dikaitkan ke induknya

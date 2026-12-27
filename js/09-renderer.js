@@ -108,6 +108,14 @@ ML.hasVisual = L => !!L && L.type !== 'audio' && !L.k3;
 /** layer punya sisi yang bisa diisi; teks, bentuk outline, dan model 3D tanpa latar tidak punya */
 const boxed = L => L.ph3 ? true : L.type === 'image' || L.type === 'video' || L.type === 'group' ? true : L.type === 'text' ? false : L.glb ? !!L.glb.map : L.type === 'shape' && !L.shape.noFill;
 const isShape = L => L.type === 'shape' && !L.glb && !L.ph3;
+/* v0.5.29: pada layer MASK dan bentuk warna polos, tepi layer ADALAH hasil efeknya (buram = tepi lembut).
+   Kalau tetap dipotong seperti "Celah mati", efeknya tidak kelihatan sama sekali. Latar polos selayar penuh tetap tanpa celah. */
+const edgeIsEffect = (proj, L, tt) => {
+  if (/^mask_/.test(L.blend || '')) return true;
+  if (!isShape(L) || L.shape.fillMedia || (L.shape.grad && L.shape.grad.on) || L.fx.some(e => e.on && ML.FXDEF[e.type] && ML.FXDEF[e.type].needsBg)) return false;
+  const g = ML.geom(L, tt);
+  return Math.abs((L.bw || 0) * g.sx) < proj.w * 0.999 || Math.abs((L.bh || 0) * g.sy) < proj.h * 0.999;
+};
 const shadowOf = (ctx, sd, s) => {
   const n = parseInt(String(sd.c).slice(1), 16) || 0;
   ctx.shadowColor = 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + (sd.a / 100) + ')';
@@ -260,7 +268,8 @@ ML.Renderer = class {
       try {
         out.globalAlpha = alpha * (adj ? adj.alpha : 1); out.globalCompositeOperation = mode;
         let last = -1, moved = false, g3 = null, sp = -1;
-        if (this.fx.ok && !L.gap && !L.k3 && boxed(L)) {
+        const gapOff = this.fx.ok && !L.gap && !L.k3 && boxed(L), soft = gapOff && edgeIsEffect(proj, L, tt); // soft: tepi layer boleh buram, tapi tepi layar tidak
+        if (gapOff && !soft) {
           sp = chain.findIndex(e => spreads(e.type)); // sesudah ubin dkk., batas celah = tepi layar
           chain.forEach((e, i) => { if ((sp < 0 || i < sp) && ML.gapFx(e.type)) last = i; });
           moved = sp < 0 && propFx.some(e => ML.gapFx(e.type));
@@ -279,9 +288,9 @@ ML.Renderer = class {
           this.content(lc, proj, L, ltt, s);
           let pre = []; // v0.5.18 Celah mati: efek sebelum Tiles/Ubin dijalankan di ruang-layer (seperti AM), jadi ubin menutup layar walau layer berputar / keluar kanvas
           if (!L.gap && !L.k3 && chain.length > 1) { const j = chain.findIndex(e => ML.FXDEF[e.type].layerSpace); if (j > 0 && !chain.slice(0, j).some(e => ML.FXDEF[e.type].needsBg)) pre = chain.splice(0, j); } // efek yang membaca latar (Lift) tetap di ruang layar
-          const pj = pre.length, passes = chain.map((e, i) => ({ type: e.type, vals: this.vals(e, ltt), gap: sp >= 0 && i + pj > sp && ML.gapFx(e.type) }));
+          const pj = pre.length, passes = chain.map((e, i) => ({ type: e.type, vals: this.vals(e, ltt), gap: (soft || (sp >= 0 && i + pj > sp)) && ML.gapFx(e.type) }));
           const geo = this.fxGeo(L, tt, s), d0 = ML.FXDEF[chain[0].type];
-          if (sp >= 0) geo.fp = screenFp(W, H);
+          if (sp >= 0 || soft) geo.fp = screenFp(W, H);
           if (d0.layerSpace && !L.k3) { this.layerSpaceSrc(proj, L, ltt, s, passes[0].vals, geo); if (pj) this.lsPrefix(L, ltt, pre, geo); }
           out.drawImage(this.fx.run(this.lc, target, passes, ltt, geo), 0, 0);
         }

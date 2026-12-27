@@ -1,7 +1,12 @@
-# MotionLyn (App) · v0.5.28 beta
+# MotionLyn (App) · v0.5.29 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.29
+- Efek **Buram** pada layer **Mask** dan bentuk warna polos sekarang terlihat (tepinya lembut seperti di Alight Motion), tidak lagi dipotong oleh "Celah: Mati".
+- Bayangan dari preset AM diimpor lebih pekat (impor ulang presetnya agar ikut berubah).
+- versionName `0.5.29 beta`, versionCode `529`.
 
 ## Yang baru di v0.5.28
 - **Preview penuh** (ikon ⛶ di bawah preview, juga di Editor Template): layar penuh dengan putar, geser posisi, dan ulang.

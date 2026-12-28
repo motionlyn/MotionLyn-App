@@ -8,7 +8,7 @@ Object.assign(ML.FXDEF, {
     params: [NUM('count', 'Jumlah ubin', 1, 12, 3, 0.01), NUM('cl', 'Potong kiri', 0, 45, 0, 0.1, '%'), NUM('cr', 'Potong kanan', 0, 45, 0, 0.1, '%'), NUM('ct', 'Potong atas', 0, 45, 0, 0.1, '%'), NUM('cb', 'Potong bawah', 0, 45, 0, 0.1, '%'), NUM('ox', 'Offset X', -100, 100, 0, 0.1, '%'), NUM('oy', 'Offset Y', -100, 100, 0, 0.1, '%'), NUM('brick', 'Geser baris', 0, 100, 0, 0.1, '%'), NUM('gap', 'Celah nat', 0, 20, 0, 0.1, '%'), SEL('mirror', 'Miror', OO)],
     frag: `void main(){
       vec2 c0=vec2(u_cl,u_ct)*.01, c1=1.-vec2(u_cr,u_cb)*.01;
-      vec2 p=(vUV-.5)*u_count+.5+vec2(u_ox,u_oy)*.01*u_count;
+      vec2 p=(ml_lp()-.5)*u_count+.5+vec2(u_ox,u_oy)*.01*u_count;
       p.x+=u_brick*.01*mod(floor(p.y),2.);
       vec2 id=floor(p), f=fract(p);
       if(u_mirror>.5){ if(mod(id.x,2.)>.5) f.x=1.-f.x; if(mod(id.y,2.)>.5) f.y=1.-f.y; }
@@ -90,7 +90,7 @@ ML.FXDEF.tiles3 = { name: 'Ubin V3 (Seperti Alight)', icon: 'grid', thumb: { cro
     vec2 kk=min(vec2(1.5/max(length(u_A.xy),1e-6)),hz*.9);
     s=clamp(s,-hz+kk,hz-kk);
     vec2 q=vec2(u_A.x*s.x+u_A.z*s.y, u_A.y*s.x+u_A.w*s.y)+u_T;
-    gl_FragColor=texture2D(u_tex,q/u_res);}` };
+    gl_FragColor=texture2D(u_tex,u_ls>.5?s/max(u_Lz,vec2(1.))+.5:q/u_res);}` };
 ML.FX_ORDER.splice(ML.FX_ORDER.indexOf('tiles2') + 1, 0, 'tiles3');
 
 /* ---------- Panduan lengkap ---------- */

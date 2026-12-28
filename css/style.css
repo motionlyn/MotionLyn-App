@@ -577,9 +577,6 @@ body.desk .home-top{padding-left:max(14px,calc(50% - 450px));padding-right:max(1
 :where(:root[data-theme="dark"]) .amw-step.now,:where(:root[data-theme="dark"]) .amw-step.done{color:#d8dbea}
 @media (prefers-reduced-motion:reduce){.amw-spin{animation-duration:2.4s}}
 
-/* v0.5.2: Celah */
-.sheet .prow .plab{color:#3d4259;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-:root[data-theme="dark"] .sheet .prow .plab{color:#cdd1ea}
 @media (max-width:430px){.editor .ed-top{gap:2px}.editor .ed-top>.icon-btn{width:32px}}
 /* v0.5.27 font */
 .font-miss{border:1px solid rgba(255,90,120,.45);border-radius:12px;padding:10px 12px;margin:8px 0}.font-miss .btn-row{margin-top:8px}.font-or{display:block;margin-top:8px;opacity:.7}
@@ -605,6 +602,11 @@ body.desk .home-top{padding-left:max(14px,calc(50% - 450px));padding-right:max(1
 .fpv .icon-btn{color:#fff}
 .fpv .chip{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35)}
 .fpv .chip.on{background:var(--mint);color:#1a0a22;border-color:var(--mint)}
+.fpv .chip,.fpv .btn{flex:none;white-space:nowrap}.fpv .chip[hidden],.fpv .btn[hidden],.fpv-extra[hidden]{display:none}
+.fpv-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpv-info{display:block;font-size:12px;opacity:.8}
+.fpv-extra{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}.fpv .btn.fpv-save{flex:1;justify-content:center;padding:10px 16px}
+.row-btn.fpv-saved{font-size:14px}
 .tpl-font{display:flow-root}
 .pg-foot{display:flex;gap:10px}
 .pg-foot .btn{flex:1;justify-content:center}

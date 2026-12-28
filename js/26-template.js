@@ -195,7 +195,7 @@ ML.tpl = {
     let st = 0;
     const save = async () => { clearTimeout(st); proj.updatedAt = Date.now(); proj.dur = ML.duration(proj); proj.size = ML.media.total() + JSON.stringify(proj.layers).length; await ML.db.putProject(proj); };
     ui({ proj, before() { /* tanpa undo di luar editor */ }, after() { clearTimeout(st); st = setTimeout(save, 400); },
-      async close() { await save(); ML.prv.clear(); ML.media.dispose(); if (ML.home && ML.home.show) ML.home.show(); } });
+      async close() { await save(); ML.media.dispose(); if (ML.home && ML.home.show) ML.home.show(); } });
   },
   /** dari dalam editor: undo/redo + render ulang ikut editor */
   openEd(E, opt) {

@@ -1,7 +1,15 @@
-# MotionLyn (App) · v0.5.29 beta
+# MotionLyn (App) · v0.5.30 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.30
+- Fitur **Celah** dihapus: efek berjalan apa adanya.
+- Efek **Ubin/Tiles** menutup celah: efek gerak/bengkok/buram sesudahnya, juga posisi/putaran layer, disambung pola ubinnya ke arah celah, mengikuti saklar **Mirror** (cermin / ulang).
+- Tombol ⛶ sekarang punya 3 **mode preview**: **Edit** (timeline lega), **Normal** (preview besar), dan **Preview penuh**.
+- **Pre-render** dan **Pre-Export** ada di Preview penuh. Hasilnya **tersimpan di perangkat**: tetap ada setelah aplikasi ditutup, tidak dipakai kalau layer diubah, dan muncul lagi setelah di-undo.
+- Kualitas preview baru: **Ultra rendah**.
+- versionName `0.5.30 beta`, versionCode `530`.
 
 ## Yang baru di v0.5.29
 - Efek **Buram** pada layer **Mask** dan bentuk warna polos sekarang terlihat (tepinya lembut seperti di Alight Motion), tidak lagi dipotong oleh "Celah: Mati".

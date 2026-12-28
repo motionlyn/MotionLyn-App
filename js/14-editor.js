@@ -13,7 +13,7 @@ ML.Editor = function (proj) {
   const h = ML.h, I = ML.icon, P = ML.player, clamp = ML.clamp;
   P.init(proj); proj.layers.forEach(ML.ensureLayer);
   const rend = new ML.Renderer();
-  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', pvH: Math.round(innerHeight * (ML.uiMode() === 'desk' ? 0.5 : 0.34)), desk: ML.uiMode() === 'desk', kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
+  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', pvH: 0, pvMode: ML.lsGet('ml.pvmode') === 'normal' ? 'normal' : 'edit', desk: ML.uiMode() === 'desk', kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
   const undo = [], redo = []; let lastKey = null, lastTime = 0, dirty = false, saveT = 0, updT = 0;
   const sel = () => proj.layers.find(l => l.id === ST.sel) || null;
   const eps = () => 0.5 / proj.fps;
@@ -32,7 +32,7 @@ ML.Editor = function (proj) {
   const splitter = h('div', { class: 'splitter' }, h('i'));
   const bFlag = btn('flag', '', () => addMarker());
   const flagUpd = () => bFlag.classList.toggle('act', proj.markers.some(m => Math.abs(m.t - P.t) < 1 / proj.fps));
-  const transport = h('div', { class: 'transport' }, bUndo, bRedo, btn('prev', '', () => gotoMarker(-1)), bPlay, btn('next', '', () => gotoMarker(1)), bFlag, h('button', { class: 'icon-btn', title: 'Keyframe sebelumnya', text: '◀◆', onclick: () => gotoKey(-1) }), h('button', { class: 'icon-btn', title: 'Keyframe berikutnya', text: '◆▶', onclick: () => gotoKey(1) }), h('button', { class: 'icon-btn', title: 'Preview penuh', 'aria-label': 'Preview penuh', html: I('expand'), onclick: () => ML.prv.full({ proj }) }));
+  const transport = h('div', { class: 'transport' }, bUndo, bRedo, btn('prev', '', () => gotoMarker(-1)), bPlay, btn('next', '', () => gotoMarker(1)), bFlag, h('button', { class: 'icon-btn', title: 'Keyframe sebelumnya', text: '◀◆', onclick: () => gotoKey(-1) }), h('button', { class: 'icon-btn', title: 'Keyframe berikutnya', text: '◆▶', onclick: () => gotoKey(1) }), h('button', { class: 'icon-btn', title: 'Mode preview', 'aria-label': 'Mode preview', html: I('expand'), onclick: () => previewMode() }));
   const ruler = h('canvas', { class: 'ruler' }), inner = h('div', { class: 'tl-inner' }), lheads = h('div', { class: 'lheads' }), lanes = h('div', { class: 'lanes' }, inner, lheads);
   const chip = h('div', { class: 'ph-chip' }), phLine = h('div', { class: 'ph-line' });
   const hint = h('div', { class: 'tl-hint', text: 'Ketuk + untuk menambah video, foto, audio, teks, atau bentuk' });
@@ -82,6 +82,18 @@ ML.Editor = function (proj) {
   function guard(L) { if (L && L.locked) { ML.toast('Layer terkunci'); return false; } return true; }
 
   /* ================= preview ================= */
+  /** tinggi preview per mode: edit = timeline lega (preview kecil), normal = preview besar (timeline kecil) */
+  const modeH = m => Math.round(innerHeight * (ST.desk ? { edit: 0.45, normal: 0.64 } : { edit: 0.3, normal: 0.56 })[m]);
+  function previewMode() {
+    P.pause();
+    ML.sheet('Mode preview', (body, close) => {
+      const row = (on, icon, name, desc, fn) => h('button', { class: 'opt' + (on ? ' on' : ''), onclick: () => { close(); fn(); } }, h('span', { class: 'rd' }), h('span', { html: I(icon) }), h('span', { style: 'flex:1' }, h('b', { text: name }), h('small', { text: desc })));
+      const set = m => () => { ST.pvMode = m; ML.lsSet('ml.pvmode', m); ST.pvH = modeH(m); layoutPv(); buildLanes(); };
+      body.append(row(ST.pvMode === 'edit', 'layers', 'Edit', 'Preview kecil, timeline lega', set('edit')),
+        row(ST.pvMode === 'normal', 'video', 'Normal', 'Preview besar, timeline kecil', set('normal')),
+        row(false, 'expand', 'Preview penuh', 'Layar penuh, Pre-render, dan Pre-Export', () => ML.prv.full({ proj })));
+    });
+  }
   function layoutPv() {
     const bottom = ST.desk ? 0 : (!pframe.hidden ? pframe.offsetHeight : (!tools.hidden ? tools.offsetHeight : 0));
     const pvh = clamp(ST.pvH, 110, Math.max(120, innerHeight - (top.offsetHeight || 52) - 16 - ((document.querySelector('.transport') || {}).offsetHeight || 54) - bottom - 150)); ST.pvEff = pvh;
@@ -97,7 +109,7 @@ ML.Editor = function (proj) {
   }
   function draw(t = P.t) {
     const dur = P.dur(), rt = Math.min(t, Math.max(0, dur - 0.001));
-    rend.render(cv, view(), rt, { maxSamples: 5, rootGid: ST.grp || null, checker: !!ST.grp });
+    rend.render(cv, view(), rt, { maxSamples: ML.previewSamples(), rootGid: ST.grp || null, checker: !!ST.grp });
     drawOverlay(rt); updateTime(t);
   }
   function drawOverlay(t) {
@@ -766,28 +778,23 @@ ML.Editor = function (proj) {
   async function exportVideo(o = {}) {
     if (!P.dur()) { ML.toast('Proyek masih kosong'); return; }
     P.pause();
-    const r = ML.prv.cached(proj, o, 'exp') || await ML.prv.renderVideo(proj, o); // hasil Pre-Export yang masih cocok langsung disimpan
+    const r = await ML.prv.lookup(proj, o, 'exp') || await ML.prv.renderVideo(proj, o); // hasil Pre-Export yang masih cocok langsung disimpan
     if (r) await saveVideo(r);
     draw();
   }
-  async function saveVideo(r) {
-    try {
-      ML.toast('Menyimpan video…'); const loc = await ML.saveBlob(r.blob, ML.exportFileName(proj, r.ext), r.mime);
-      ML.toast('Video tersimpan: ' + loc + (r.note ? ' — ' + r.note : ''), r.note ? 7000 : 5000);
-    } catch (e) { ML.toast('Gagal menyimpan: ' + e.message, 4500); }
-  }
+  const saveVideo = r => ML.prv.save(proj, r);
 
   /* ================= keluar & siklus hidup ================= */
   async function exit() {
     P.pause(); P.onframe = null; P.onstate = null; clearTimeout(saveT);
     window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey);
     try { await save(true); } catch (e) { /* abaikan */ }
-    ML.prv.clear(); rend.dispose(); ML.media.dispose(); ML.editor = null; ML.onRootBack = ML.homeBack;
+    rend.dispose(); ML.media.dispose(); ML.editor = null; ML.onRootBack = ML.homeBack;
     ML.home.show();
   }
   function setUi() {
     const d = ML.uiMode() === 'desk'; ST.desk = d; edEl.classList.toggle('desk', d);
-    ST.pvH = Math.round(innerHeight * (d ? 0.5 : 0.34));
+    ST.pvH = modeH(ST.pvMode);
     renderBar(); layoutPv(); buildLanes(); if (ST.panel) PN.rebuild();
   }
   /* pintasan keyboard (mode Desktop): Spasi = play/pause, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z, Delete = hapus layer */
@@ -811,6 +818,7 @@ ML.Editor = function (proj) {
     multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, toggleLock, toggleMute, toggleHide, voiceFemale, moveSel, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
   const PN = ML.Panels(E);
 
+  ST.pvH = modeH(ST.pvMode);
   updHist(); layoutPv(); buildLanes(); renderBar(); draw();
   return { E, exit, setUi, proj, state: ST, player: P, select, openPanel: PN.openPanel, panels: PN, addShape, addText };
 };

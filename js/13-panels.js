@@ -744,21 +744,6 @@ ML.Panels = function (E) {
     fxThumbs().then(m => { thumbs = m; if (!closed) draw(); });
   }
 
-  /* ================= celah (v0.5.2) ================= */
-  const celahChips = L => toggleChips([[false, 'Mati'], [true, 'Hidup']], () => !!L.gap, v => { if (E.guard(L)) L.gap = v; });
-  function celahBtn(L) {
-    const on = L && L.gap, title = L ? 'Celah: ' + (on ? 'hidup' : 'mati') : 'Celah per layer';
-    return h('button', { class: 'icon-btn' + (on ? ' act' : ''), title, 'aria-label': title, html: I('celah'), onclick: () => celahSheet(L) });
-  }
-  function celahSheet(one) {
-    const list = one ? [one] : proj.layers.filter(ML.hasVisual).reverse();
-    ML.sheet('Celah', body => {
-      body.append(h('p', { class: 'dlg-text', text: 'Mati: tepi layer tetap penuh saat kena efek gelombang, guncang, atau blur. Hidup: tepi boleh bercelah seperti versi lama.' }));
-      if (!list.length) body.append(h('p', { class: 'empty', text: 'Belum ada layer visual.' }));
-      list.forEach(L => body.append(h('div', { class: 'prow' }, h('span', { class: 'plab', text: L.name }), celahChips(L))));
-    }, { onClose: renderTop });
-  }
-
   /* ================= top bar, tool grid, buka/tutup panel ================= */
   function renderTop() {
     const L = E.sel(), top = E.top, ib = (ic, title, fn) => h('button', { class: 'icon-btn', title, 'aria-label': title, html: I(ic), onclick: fn });
@@ -770,12 +755,12 @@ ML.Panels = function (E) {
     }
     if (L) {
       const nm = h('input', { class: 'ed-name', type: 'text', value: L.name, oninput: e => { E.cp('nm' + L.id); L.name = e.target.value; E.scheduleSave(); }, onchange: () => E.buildLanes() });
-      top.append(ib('back', 'Batal pilih layer', () => E.select(null)), nm, ib('copy', 'Duplikat layer', E.dupSel), ib('trash', 'Hapus layer', E.delSel), ...(ML.hasVisual(L) ? [celahBtn(L)] : []), ib('more', 'Menu layer', layerMenu));
+      top.append(ib('back', 'Batal pilih layer', () => E.select(null)), nm, ib('copy', 'Duplikat layer', E.dupSel), ib('trash', 'Hapus layer', E.delSel), ib('more', 'Menu layer', layerMenu));
       return;
     }
     const bTpl = ib('film', 'Editor Template (ganti foto/video/teks/font)', () => ML.tpl && ML.tpl.openEd(E)); // Font ada di Editor Template; titik merah = ada font hilang
     if (ML.fonts.missing(E.proj).size) bTpl.classList.add('font-warn');
-    top.append(ib('back', ST.grp ? 'Keluar grup' : 'Kembali', ST.grp ? E.exitGroup : E.exit), E.nameIn, ib('check', 'Pilih banyak layer', () => E.multiMode(true)), bTpl, ib('gear', 'Pengaturan', E.settingsSheet), celahBtn(null), ib('export', 'Ekspor', E.exportSheet));
+    top.append(ib('back', ST.grp ? 'Keluar grup' : 'Kembali', ST.grp ? E.exitGroup : E.exit), E.nameIn, ib('check', 'Pilih banyak layer', () => E.multiMode(true)), bTpl, ib('gear', 'Pengaturan', E.settingsSheet), ib('export', 'Ekspor', E.exportSheet));
   }
   function renderTools() {
     const L = E.sel(), host = E.tools; host.replaceChildren();

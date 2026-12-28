@@ -12,8 +12,8 @@ android {
         applicationId "id.my.motionlyn.app"
         minSdk 29
         targetSdk 34
-        versionCode 529
-        versionName "0.5.29 beta"
+        versionCode 530
+        versionName "0.5.30 beta"
     }
 
     signingConfigs {

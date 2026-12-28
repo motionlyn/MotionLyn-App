@@ -84,6 +84,8 @@ function animIn(el, dur, conv, n, defs) {
 const vec = s => { const v = nums(s); return v.length ? v : null; };
 const one = s => { const v = nums(s); return v.length ? [v[0]] : null; };
 const colConv = s => { const c = parseColor(s); return [c.r, c.g, c.b, c.a]; };
+/* <fillColor> AM: atribut value, atau anak <kf> (warna beranimasi) -> warna awal */
+const colorOf = el => { if (!el) return { r: 255, g: 255, b: 255, a: 255 }; const k = [...el.children].find(c => c.nodeName === 'kf'); return parseColor(el.getAttribute('value') || (k && k.getAttribute('v'))); };
 
 /* ---- peta id efek AM <-> kunci efek MotionLyn ---- */
 const revFx = () => { const r = {}; for (const id in (ML.XML_ID || {})) r[ML.XML_ID[id]] = id; return r; };
@@ -273,7 +275,8 @@ async function build(proj, opts = {}) {
       const s = Ly.shape || {}, am = s.am && ML.AM_SHAPES && ML.AM_SHAPES[s.am.id];
       const fmN = s.fillMedia && nameFor(s.fillMedia.mediaId), gr = s.grad && s.grad.on;
       open = '<shape' + common + (fmN ? ' fillType="media" fillImage="' + esc(uriOf(s.fillMedia.mediaId)) + '" mediaFillMode="' + (s.fillMedia.mode || 'fill') + '"' : ' fillType="' + (s.noFill ? 'none' : gr ? 'gradient' : 'color') + '" mediaFillMode="fill"') + (s.path ? '' : ' s="' + (am ? '.' + s.am.id : SHAPE_TO_AM[s.kind] || '.rect') + '"');
-      kids.push(I + '  <fillColor value="' + amColor(s.fill, s.fillA != null ? s.fillA * 255 : 255) + '" />');
+      const fk = ML.FILL_KEYS.map(k => Ly.p[k]), fcx = fk[0] && animOut(fk, Ly.dur, v => amColor('#' + hex2(v[0]) + hex2(v[1]) + hex2(v[2]), v[3]));
+      kids.push(fcx && fcx.kfs ? I + '  <fillColor>\r\n' + kfXml(fcx.kfs, I + '    ') + '\r\n' + I + '  </fillColor>' : I + '  <fillColor value="' + amColor(s.fill, s.fillA != null ? s.fillA * 255 : 255) + '" />');
       if (gr) { const g = s.grad; kids.push(I + '  <gradient type="' + (g.kind || 'linear') + '" startColor="' + amColor(g.c1, (g.a1 == null ? 1 : g.a1) * 255) + '" endColor="' + amColor(g.c2, (g.a2 == null ? 1 : g.a2) * 255) + '" start="' + g.s.map(f6).join(',') + '" end="' + g.e.map(f6).join(',') + '" />'); }
       if (s.strokeW > 0) kids.push(I + '  <path-stroke direction="' + (s.strokeDir || 'centered') + '" end-size="1.500000">\r\n' + I + '    <color value="' + amColor(s.strokeColor, s.strokeA != null ? s.strokeA * 255 : 255) + '" />\r\n' + I + '    <size value="' + f6(s.strokeW * SCALE_K) + '" />\r\n' + I + '  </path-stroke>');
       if (s.path) kids.push(I + '  <path d="' + esc(s.path.d) + '" />');
@@ -651,10 +654,11 @@ ML.importAMXML = async files => {
     if (it && (type === 'video' || type === 'audio')) { Ly.trimIn = num(el.getAttribute('inTime'), 0) / 1000; Ly.srcDur = it.dur || 0; }
     if (type === 'shape') {
       const miss = isPh;
-      const fc = [...el.children].find(c => c.nodeName === 'fillColor'), c = fc ? parseColor(fc.getAttribute('value')) : { r: 255, g: 255, b: 255, a: 255 };
+      const fc = [...el.children].find(c => c.nodeName === 'fillColor'), c = colorOf(fc);
       const sRaw = sEarly, kind = pathEl ? 'rect' : AM_TO_SHAPE[sRaw];
       Ly.shape = { kind: miss && !keepShape ? 'rect' : kind || 'rect', fill: miss ? '#555555' : hexOf(c), radius: 0, strokeW: 0, strokeColor: '#ffffff' };
       if (c.a < 255) Ly.shape.fillA = c.a / 255; // alfa warna isi
+      if (!miss && fc && fc.querySelector('kf')) { const a = animIn(fc, dur, colConv, 4, [255, 255, 255, 255]); if (a.some(x => x.k.length)) ML.FILL_KEYS.forEach((k, i) => { Ly.p[k] = a[i]; }); }
       if (ft === 'none') Ly.shape.noFill = true; // hanya garis tepi
       if (freePath) Ly.shape.path = freePath;
       const gEl = ft === 'gradient' && [...el.children].find(k => k.nodeName === 'gradient');
@@ -682,7 +686,7 @@ ML.importAMXML = async files => {
       if (!bw) { Ly.bw = Math.round(Math.min(W, H) * 0.5); Ly.bh = Ly.bw; }
     }
     if (type === 'text') {
-      const fc = [...el.children].find(c => c.nodeName === 'fillColor'), c = fc ? parseColor(fc.getAttribute('value')) : { r: 255, g: 255, b: 255, a: 255 };
+      const c = colorOf([...el.children].find(c => c.nodeName === 'fillColor'));
       const fAttr = el.getAttribute('font') || '', fm = /name=([^&]+)/.exec(fAttr), wm = /weight=(\d+)/.exec(fAttr);
       let fam = fm ? fm[1].replace(/\+/g, ' ') : 'Roboto'; try { fam = decodeURIComponent(fam); } catch (e) { /* nama apa adanya */ }
       const ctEl = [...el.children].find(c => c.nodeName === 'content');

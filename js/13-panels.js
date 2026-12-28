@@ -397,7 +397,7 @@ ML.Panels = function (E) {
           }
         } else if (L.type === 'shape') {
           const s = L.shape;
-          main.append(sec('Warna isi'), inlineColor(() => s.fill, c => { s.fill = c; s.noFill = false; }),
+          main.append(sec('Warna isi'), inlineColor(() => s.fill, c => { s.fill = c; s.noFill = false; if (L.p.fcr) { ML.FILL_KEYS.forEach(k => delete L.p[k]); delete s.fillA; ML.toast('Animasi warna dimatikan, pakai warna pilihanmu (bisa di-undo)'); } }),
             toggleChips([[false, 'Berisi'], [true, 'Tanpa isi (outline)']], () => !!s.noFill, v => { s.noFill = v; if (v && s.strokeW < 4) s.strokeW = 6; if (v) s.strokeColor = s.strokeColor || s.fill; }));
           // isi bentuk dengan foto: bentuk tetap, fotonya dipotong mengikuti bentuk
           const fm = s.fillMedia, fit = fm && ML.media.items.get(fm.mediaId);

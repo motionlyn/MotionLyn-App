@@ -1,7 +1,12 @@
-# MotionLyn (App) · v0.5.31 beta
+# MotionLyn (App) · v0.5.32 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.32
+- Impor AM: **warna isi beranimasi** (keyframe warna pada bentuk) sekarang terbaca. Pinggiran buram mode Difference di preset jadi berwarna, bukan abu-abu. **XML perlu diimpor ulang.**
+- Kurva **Cyclic** dari AM mengikuti periode aslinya (perkiraan, belum dicocokkan dengan Alight Motion).
+- versionName `0.5.32 beta`, versionCode `532`.
 
 ## Yang baru di v0.5.31
 - **Grup/layer jadi bercermin tanpa Ubin**: diperbaiki. Bagian yang keluar layar sekarang diambil dari isi aslinya, bukan pantulan.

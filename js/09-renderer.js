@@ -394,7 +394,11 @@ ML.Renderer = class {
             ctx.save(); ctx.clip(p); ctx.drawImage(im, -dw / 2 + (fm.ox || 0), -dh / 2 + (fm.oy || 0), dw, dh); ctx.restore(); drawn = true;
           } catch (e) { try { ctx.restore(); } catch (x) { /* abaikan */ } }
         }
-        if (!drawn) { const gr = sh.grad && sh.grad.on; ctx.save(); if (!gr && sh.fillA != null) ctx.globalAlpha *= sh.fillA; ctx.fillStyle = gr ? gradOf(ctx, sh.grad, L.bw, L.bh) : sh.fill; ctx.fill(p); ctx.restore(); }
+        if (!drawn) {
+          const gr = sh.grad && sh.grad.on; let col = sh.fill, al = sh.fillA;
+          if (!gr && L.p.fcr) { const [r, g, b, a] = ML.FILL_KEYS.map(k => Math.round(Math.max(0, Math.min(255, ML.evalAnim(L.p[k], lt))))); col = 'rgb(' + r + ',' + g + ',' + b + ')'; al = a / 255; } // warna beranimasi
+          ctx.save(); if (!gr && al != null) ctx.globalAlpha *= al; ctx.fillStyle = gr ? gradOf(ctx, sh.grad, L.bw, L.bh) : col; ctx.fill(p); ctx.restore();
+        }
       }
       strokeShape(ctx, L, p, lt);
     }

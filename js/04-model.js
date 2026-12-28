@@ -41,6 +41,8 @@ ML.newProject = o => {
 
 /* ---------- animasi (keyframe + kurva) ---------- */
 ML.A = v => ({ v, k: [] });
+/* warna isi bentuk yang beranimasi: 4 kanal 0..255 di layer.p (ikut potong layer, titik keyframe, undo) */
+ML.FILL_KEYS = ['fcr', 'fcg', 'fcb', 'fca'];
 /* easing bernama; "Nama@a" = sisa kurva setelah titik a (dipakai saat layer dipotong supaya kurva tetap nyambung) */
 /** v0.5.14: kurva lanjutan ala AM: Cyclic (gelombang), Steps (tangga), Elastic Steps (tangga memantul), Acak (acak terkendali). "Nama N": N = jumlah siklus / anak tangga / bibit acak */
 /** v0.5.25: kurva dari AM disimpan UTUH sebagai "am:<teks asli>" (parameter asli tidak hilang, ekspor kembali persis). Dievaluasi dengan rumus kurva kustom terkalibrasi; jenis yang belum dikenal = linear. */
@@ -50,7 +52,11 @@ ML.easeAm = name => {
   const nm = t === 'elastic' && ps[0] > 0 ? 'AElastic:' + ps[0] + ':' + (ps[2] > 0.05 ? Math.min(0.95, ps[2]) : 0.35) + ':1.5'
     : t === 'cyclic' ? 'Cyclic ' + (T >= 1 ? Math.round(T) : 3) : t === 'steps' ? 'Steps ' + (T >= 2 ? Math.round(T) : 4)
     : t === 'elasticsteps' ? 'Elastic Steps ' + (T >= 2 ? Math.round(T) : 4) : t === 'random' ? 'Acak 1' : t === 'bounce' ? 'ABounce:4:0.5' : null;
-  const f = nm ? ML.easeAdv(nm) : u => u;
+  let f = nm ? ML.easeAdv(nm) : u => u;
+  if (t === 'cyclic' && ps[0] > 0) { // AM "cyclic periode fase rasio": bolak-balik nilai awal-akhir; periode = pecahan durasi segmen (tidak dibulatkan)
+    const P = ps[0], ph = ps[1] || 0, r = ps[2] > 0.02 && ps[2] < 0.98 ? ps[2] : 0.5;
+    f = u => { if (u <= 0) return 0; const x = u / P + ph, q = x - Math.floor(x), y = q < r ? q / r * 0.5 : 0.5 + (q - r) / (1 - r) * 0.5; return 0.5 - 0.5 * Math.cos(2 * Math.PI * y); };
+  }
   return m[1] ? u => 1 - f(1 - u) : f;
 };
 ML.easeAdv = name => {

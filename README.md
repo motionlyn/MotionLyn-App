@@ -1,7 +1,13 @@
-# MotionLyn (App) · v0.5.30 beta
+# MotionLyn (App) · v0.5.31 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.31
+- **Grup/layer jadi bercermin tanpa Ubin**: diperbaiki. Bagian yang keluar layar sekarang diambil dari isi aslinya, bukan pantulan.
+- **Browser Efek** tidak macet lagi saat dibuka: gambar contoh dibuat hanya untuk yang tampak, satu per satu, lalu disimpan di perangkat.
+- Versi editing **AM**: kategori efek **XML · …** sekarang muncul di Browser Efek (sebelumnya hanya bisa lewat pencarian).
+- versionName `0.5.31 beta`, versionCode `531`.
 
 ## Yang baru di v0.5.30
 - Fitur **Celah** dihapus: efek berjalan apa adanya.

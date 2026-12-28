@@ -91,8 +91,8 @@ ML.makeEffect = type => {
   return e;
 };
 
-const VERT = `attribute vec2 a; uniform float u_flip; varying vec2 vUV;
-void main(){ vUV=vec2(a.x*.5+.5,.5-a.y*.5); gl_Position=vec4(a.x,a.y*u_flip,0.,1.); }`;
+const VERT = `attribute vec2 a; uniform float u_flip; uniform vec2 u_vpad; varying vec2 vUV;
+void main(){ vUV=vec2(a.x*.5+.5,.5-a.y*.5)*(1.+2.*u_vpad)-u_vpad; gl_Position=vec4(a.x,a.y*u_flip,0.,1.); }`;
 const HEAD = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -108,12 +108,12 @@ vec2 ml_back(vec2 r,float det){ // petak -> uv layar (kebalikan petak = M*uv + o
 /* titik layer (0..1) untuk efek ubin: di ruang-layer petaknya ikut layer, selain itu sama dengan layar */
 vec2 ml_lp(){ if(u_ls<.5) return vUV; vec2 d=vUV*u_res-u_T; float det=u_A.x*u_A.w-u_A.z*u_A.y; if(abs(det)<1e-9) return vUV;
   return vec2(u_A.w*d.x-u_A.z*d.y,-u_A.y*d.x+u_A.x*d.y)/det/max(u_Lz,vec2(1.))+.5; }
-/* titik di luar layar tetapi masih di dalam kotak layer: isinya memang ada (hanya terpotong layar), bukan celah */
-float ml_box(vec2 v){ vec2 d=v*u_res-u_T; float det=u_A.x*u_A.w-u_A.z*u_A.y; if(abs(det)<1e-9) return 0.;
-  vec2 l=vec2(u_A.w*d.x-u_A.z*d.y,-u_A.y*d.x+u_A.x*d.y)/det; return step(abs(l.x),u_Lz.x*.5+.5)*step(abs(l.y),u_Lz.y*.5+.5); }
-float ml_cover(vec2 v){ return u_mlgap<.5?0.:u_mlgap<2.5?1.:ml_box(v); }
+/* bingkai lebih (u_pad): uv 0..1 tetap berarti layar; isi di luar layar disimpan di pinggir kanvas */
+uniform vec2 u_pad;
+vec4 ml_t(sampler2D s, vec2 uv){ return texture2D(s,(uv+u_pad)/(1.+2.*u_pad)); }
+bool ml_out(vec2 uv){ return uv.x<-u_pad.x||uv.y<-u_pad.y||uv.x>1.+u_pad.x||uv.y>1.+u_pad.y; }
+float ml_cover(vec2 v){ if(u_mlgap>.5) return 1.; return u_pad.x+u_pad.y>0.&&!ml_out(v)?1.:0.; }
 vec2 ml_gap(vec2 v){ if(v.x>=0.&&v.x<=1.&&v.y>=0.&&v.y<=1.) return v;
-  if(u_mlgap>2.5) return ml_box(v)>.5?clamp(ml_mir(v),.5/u_res,1.-.5/u_res):v;
   vec4 m=u_mlGA; float det=m.x*m.w-m.z*m.y; if(abs(det)<1e-9) return v;
   vec2 t=vec2(m.x*v.x+m.z*v.y,m.y*v.x+m.w*v.y)+u_mlGT, c=vec2(m.x+m.z,m.y+m.w)*.5+u_mlGT;
   float s=u_mlGZ.x, ax=u_mlGZ.y;
@@ -128,13 +128,13 @@ vec2 ml_gap(vec2 v){ if(v.x>=0.&&v.x<=1.&&v.y>=0.&&v.y<=1.) return v;
       vec2 q2=ml_back(vec2(ix<.5?a.x:ix<1.5?b.x:ix<2.5?a2.x:b2.x, iy<.5?a.y:iy<1.5?b.y:iy<2.5?a2.y:b2.y),det);
       if(q2.x>=0.&&q2.x<=1.&&q2.y>=0.&&q2.y<=1.) return clamp(q2,h,1.-h); } }
   return clamp(ml_mir(q),h,1.-h); }
-vec4 S(vec2 uv){ if(u_mlgap>.5) uv=ml_gap(uv); if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec4(0.); return texture2D(u_tex,uv); }
+vec4 S(vec2 uv){ if(u_mlgap>.5) uv=ml_gap(uv); if(ml_out(uv)) return vec4(0.); return ml_t(u_tex,uv); }
 `;
 
 const IDENT4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 /* header vertex shader untuk efek XML yang membawa vertex shader sendiri (vertShaderInit = quad layar penuh) */
-const VHEAD = `precision highp float; attribute vec2 a; uniform float u_flip; varying vec2 vUV; uniform vec2 u_res; uniform float u_time; uniform vec4 u_A; uniform vec2 u_T; uniform vec2 u_Lz; uniform float u_pass; uniform float u_ls; uniform mat4 u_orient;
-void vertShaderInit(){ vUV=vec2(a.x*.5+.5,.5-a.y*.5); gl_Position=vec4(a.x,a.y*u_flip,0.,1.); }
+const VHEAD = `precision highp float; attribute vec2 a; uniform float u_flip; varying vec2 vUV; uniform vec2 u_res; uniform float u_time; uniform vec4 u_A; uniform vec2 u_T; uniform vec2 u_Lz; uniform float u_pass; uniform float u_ls; uniform vec2 u_vpad; uniform mat4 u_orient;
+void vertShaderInit(){ vUV=vec2(a.x*.5+.5,.5-a.y*.5)*(1.+2.*u_vpad)-u_vpad; gl_Position=vec4(a.x,a.y*u_flip,0.,1.); }
 `;
 ML.FXDEF.__copy = { name: 'copy', params: [], frag: 'void main(){ gl_FragColor=texture2D(u_tex,vUV); }' };
 
@@ -206,13 +206,13 @@ ML.FX = class {
     if (!fsrc) return (this.progs[key] = null);
     const uni = d.params.map(p => 'uniform float u_' + p.k + ';').join('\n');
     const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { console.error(key, gl.getShaderInfoLog(sh)); return null; } return sh; };
-    const vs = mk(gl.VERTEX_SHADER, vsrc ? VHEAD + uni + '\n' + vsrc : VERT), fs = mk(gl.FRAGMENT_SHADER, HEAD + uni + '\n' + fsrc);
+    const vs = mk(gl.VERTEX_SHADER, vsrc ? VHEAD + uni + '\n' + vsrc : VERT), fs = mk(gl.FRAGMENT_SHADER, HEAD + uni + '\n' + fsrc.replace(/\btexture2D\s*\(/g, 'ml_t('));
     if (!vs || !fs) return (this.progs[key] = null);
     const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, fs); gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error(key, gl.getProgramInfoLog(p)); return (this.progs[key] = null); }
     const loc = {}, ex = ['u_pass', 'u_orient', 'u_V', 'u_ls'];
     (d.bufs || []).forEach(b => ex.push('u_b_' + b.id, 'u_bs_' + b.id)); (d.imgs || []).forEach(b => ex.push('u_i_' + b.id, 'u_is_' + b.id));
-    ['u_tex', 'u_bg', 'u_res', 'u_time', 'u_flip', 'u_A', 'u_T', 'u_Lz', 'u_mlgap', 'u_mlGA', 'u_mlGT', 'u_mlGZ'].concat(ex, d.params.map(q => 'u_' + q.k)).forEach(n => loc[n] = gl.getUniformLocation(p, n));
+    ['u_pad', 'u_vpad', 'u_tex', 'u_bg', 'u_res', 'u_time', 'u_flip', 'u_A', 'u_T', 'u_Lz', 'u_mlgap', 'u_mlGA', 'u_mlGT', 'u_mlGZ'].concat(ex, d.params.map(q => 'u_' + q.k)).forEach(n => loc[n] = gl.getUniformLocation(p, n));
     return (this.progs[key] = { p, loc });
   }
   /** tekstur antara untuk iterasi / tahap bertingkat; dipakai per kedalaman rekursi sub-efek */
@@ -259,22 +259,26 @@ ML.FX = class {
       gl.bindFramebuffer(gl.FRAMEBUFFER, B ? B.f : out.f); gl.viewport(0, 0, vw, vh);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(pr.p);
+      const G = geo || { A: [1, 0, 0, 1], T: [w / 2, h / 2], Z: [w, h] };
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, inTex); gl.uniform1i(pr.loc.u_tex, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.bg); gl.uniform1i(pr.loc.u_bg, 1);
       let u = 2;
       (d.bufs || []).forEach(b => {
         const o = bufs[b.id], l = pr.loc['u_b_' + b.id];
         gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, o === B ? this.blank : o.t); /* tujuan render tidak boleh sekaligus dibaca */
-        if (l) gl.uniform1i(l, u); const ls = pr.loc['u_bs_' + b.id]; if (ls) gl.uniform2f(ls, o.w, o.h); u++;
+        if (l) gl.uniform1i(l, u); const ls = pr.loc['u_bs_' + b.id]; if (ls) gl.uniform2f(ls, o.w * (G.pad ? 1 - 2 * G.pad[0] / w : 1), o.h * (G.pad ? 1 - 2 * G.pad[1] / h : 1)); u++;
       });
       (d.imgs || []).forEach(b => {
         const l = pr.loc['u_i_' + b.id], t = this.imgTex(b.src); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t.t);
         if (l) gl.uniform1i(l, u); const ls = pr.loc['u_is_' + b.id]; if (ls) gl.uniform2f(ls, t.w, t.h); u++;
       });
       gl.uniform1f(pr.loc.u_pass, k); gl.uniform1f(pr.loc.u_ls, geo && geo.lsOn && !depth ? 1 : 0);
-      gl.uniform2f(pr.loc.u_res, w, h); gl.uniform1f(pr.loc.u_time, time); gl.uniform1f(pr.loc.u_flip, B ? -1 : out.flip);
-      const G = geo || { A: [1, 0, 0, 1], T: [w / 2, h / 2], Z: [w, h] };
-      gl.uniform4f(pr.loc.u_A, G.A[0], G.A[1], G.A[2], G.A[3]); gl.uniform2f(pr.loc.u_T, G.T[0], G.T[1]); gl.uniform2f(pr.loc.u_Lz, G.Z[0], G.Z[1]);
+      /* kanvas berbingkai lebih: efek tetap "melihat" layar aslinya (u_res, u_T), bingkainya hanya tambahan isi */
+      const pad = G.pad, rw = pad ? w - 2 * pad[0] : w, rh = pad ? h - 2 * pad[1] : h;
+      if (pr.loc.u_pad) gl.uniform2f(pr.loc.u_pad, pad ? pad[0] / rw : 0, pad ? pad[1] / rh : 0);
+      if (pr.loc.u_vpad) gl.uniform2f(pr.loc.u_vpad, pad ? pad[0] / rw : 0, pad ? pad[1] / rh : 0);
+      gl.uniform2f(pr.loc.u_res, rw, rh); gl.uniform1f(pr.loc.u_time, time); gl.uniform1f(pr.loc.u_flip, B ? -1 : out.flip);
+      gl.uniform4f(pr.loc.u_A, G.A[0], G.A[1], G.A[2], G.A[3]); gl.uniform2f(pr.loc.u_T, G.T[0] - (pad ? pad[0] : 0), G.T[1] - (pad ? pad[1] : 0)); gl.uniform2f(pr.loc.u_Lz, G.Z[0], G.Z[1]);
       const F = G.gap; gl.uniform1f(pr.loc.u_mlgap, F ? F.mode : 0);
       if (F) { gl.uniform4f(pr.loc.u_mlGA, F.M[0], F.M[1], F.M[2], F.M[3]); gl.uniform2f(pr.loc.u_mlGT, F.o[0], F.o[1]); gl.uniform2f(pr.loc.u_mlGZ, F.sh, F.ax); }
       if (pr.loc.u_orient) gl.uniformMatrix4fv(pr.loc.u_orient, false, G.O || IDENT4);

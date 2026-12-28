@@ -26,8 +26,8 @@ mat4 am_mat(bool inv){ vec2 o,a,b;
   if(inv){ o=am_s2l(vec2(0.)); a=am_s2l(vec2(1.,0.))-o; b=am_s2l(vec2(0.,1.))-o; }
   else { o=am_l2s(vec2(0.)); a=am_l2s(vec2(1.,0.))-o; b=am_l2s(vec2(0.,1.))-o; }
   return mat4(a.x,b.x,0.,o.x, a.y,b.y,0.,o.y, 0.,0.,1.,0., 0.,0.,0.,1.); }
-vec4 am_t2D(sampler2D s, vec2 uv){ return texture2D(s,vec2(uv.x,1.-uv.y)); }
-vec4 am_tCv(sampler2D s, vec2 uv){ if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec4(0.); return texture2D(s,vec2(uv.x,1.-uv.y)); }
+vec4 am_t2D(sampler2D s, vec2 uv){ return ml_t(s,vec2(uv.x,1.-uv.y)); }
+vec4 am_tCv(sampler2D s, vec2 uv){ vec2 v=vec2(uv.x,1.-uv.y); if(ml_out(v)) return vec4(0.); return ml_t(s,v); }
 vec4 am_g2D(sampler2D s, vec2 uv){ vec2 v=vec2(uv.x,1.-uv.y); if(u_mlgap>.5) v=ml_gap(v); return texture2D(s,v); }
 vec4 am_gCv(sampler2D s, vec2 uv){ if(u_mlgap<.5) return am_tCv(s,uv); vec2 v=ml_gap(vec2(uv.x,1.-uv.y)); if(v.x<0.||v.x>1.||v.y<0.||v.y>1.) return vec4(0.); return texture2D(s,v); }
 void am_init(){ vec2 Z=am_Z(); acPass=int(u_pass+.5);
@@ -316,7 +316,7 @@ function convert(raw, stem) {
 }
 
 ML.FX_XML = [];
-const byCat = {}, cats = [];
+const byCat = {}, cats = ML.XML_CATS = [];
 function register(raw, stem) {
   if (NOT_READY.has(stem)) return false;
   let r; try { r = convert(raw, stem); } catch (e) { console.warn('XML', stem, e.message); return false; }
@@ -333,7 +333,6 @@ const hide = bad => {
   for (let j = ML.FX_ORDER.length - 1; j >= 0; j--) if (bad.has(ML.FX_ORDER[j])) ML.FX_ORDER.splice(j, 1);
   cats.forEach(c => { c[1] = c[1].filter(k => !bad.has(k)); });
   if (ML.FX_CATS) for (let j = ML.FX_CATS.length - 1; j >= 0; j--) if (cats.includes(ML.FX_CATS[j]) && !ML.FX_CATS[j][1].length) ML.FX_CATS.splice(j, 1);
-  ML.fxThumbCache = null;
 };
 
 /* Cek kompilasi GPU sekali saja; hasil gagal disimpan sehingga pembukaan berikutnya tanpa kompilasi */

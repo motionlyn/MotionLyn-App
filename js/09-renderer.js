@@ -101,8 +101,6 @@ const inLayerSpace = (type, L, proj) => { const d = ML.FXDEF[type]; return !!d &
 /* v0.5.30 Ubin menutup celah: efek gerak/bengkok/buram SESUDAH efek Ubin (Tiles) tidak meninggalkan celah, karena bacaan di luar
    layar disambung dengan pola ubinnya sendiri, ke arah mana pun celahnya, mengikuti saklar Mirror ubin itu (cermin / ulang biasa).
    Hasil: { mode: 1 ulang | 2 cermin, M, o: petak = M*uv + o, sh, ax: geser selang-seling (bata) }. */
-/* tanpa ubin: hanya bagian layer yang terpotong layar yang disambung (mis. layer lebih tinggi dari layar saat diburamkan) */
-const OFFSCREEN = { mode: 3, M: [0, 0, 0, 0], o: [0, 0], sh: 0, ax: 0 };
 const tileWrap = (type, v, geo, W, H, inLayer) => { // inLayer: ubin itu membaca kanvas ruang-layer (petaknya ikut layer)
   const d = ML.FXDEF[type]; if (!d) return null;
   const kind = d.xml ? d.stem : type, mode = v.mirror > .5 ? 2 : 1;
@@ -195,6 +193,17 @@ ML.Renderer = class {
     return { A, T: [g.x * s - (A[0] * ax + A[2] * ay), g.y * s - (A[1] * ax + A[3] * ay)], Z: [Math.max(1, g.w || 1), Math.max(1, g.h || 1)], V }; // T = pusat kotak layer di layar
   }
 
+  /** lebar bingkai tambahan [px, py] bila kotak layer melewati tepi layar (maks. 25% tiap sisi, bertingkat supaya buffer tidak sering dibuat ulang) */
+  overscan(L, geo, run, W, H) {
+    // tanpa bingkai: efek yang membaca latar/gambar sendiri, bervertex khusus (objek 3D), dan ubin (punya sambungannya sendiri)
+    if (run.some(e => { const d = ML.FXDEF[e.type]; return !d || d.needsBg || (d.imgs && d.imgs.length) || d.vert || (d.groups && Object.values(d.groups).some(g => g.vert)) || /^(tile|tiles\d?)$/.test(d.stem || e.type); })) return null;
+    const g = ML.geom(L, ML.fxCtx ? ML.fxCtx.tt : L.start); if ((g.rx3 || g.ry3) && !L.k3) return null;
+    const A = geo.A, hx = (Math.abs(A[0]) * geo.Z[0] + Math.abs(A[2]) * geo.Z[1]) / 2, hy = (Math.abs(A[1]) * geo.Z[0] + Math.abs(A[3]) * geo.Z[1]) / 2;
+    const step = (over, size) => { const f = over / size; return f < .004 ? 0 : Math.round(size * (f < .0625 ? .0625 : f < .125 ? .125 : .25)); };
+    const px = step(Math.max(hx - geo.T[0], geo.T[0] + hx - W), W), py = step(Math.max(hy - geo.T[1], geo.T[1] + hy - H), H);
+    return px || py ? [px, py] : null;
+  }
+
   /** v3.85: render isi layer UTUH di ruang-layer (tanpa terpotong layar) untuk efek Tiles; titik tengah memperhitungkan anchor.
    *  Hasil: geo.ls (kanvas) + geo.lsT (pusat kotak layer di layar). Dilewati bila layer berputar 3D (pakai jalur layar biasa). */
   layerSpaceSrc(proj, L, lt, s, vals, geo) {
@@ -250,8 +259,16 @@ ML.Renderer = class {
           const geo = this.fxGeo(L, tt, s);
           if (!L.k3 && inLayerSpace(run[0].type, L, proj)) { this.layerSpaceSrc(proj, L, ltt, s, passes[0].vals, geo); if (pre.length) this.lsPrefix(L, ltt, pre, geo); }
           let wrap = null; // pola ubin terakhir di tumpukan: dipakai efek-efek sesudahnya
-          passes.forEach((p, i) => { p.gap = wrap || OFFSCREEN; wrap = tileWrap(p.type, p.vals, geo, W, H, !i && !!geo.ls) || wrap; });
-          out.drawImage(this.fx.run(this.lc, target, passes, ltt, geo), 0, 0);
+          passes.forEach((p, i) => { p.gap = wrap; wrap = tileWrap(p.type, p.vals, geo, W, H, !i && !!geo.ls) || wrap; });
+          const pad = geo.ls ? null : this.overscan(L, geo, run, W, H);
+          if (pad) { // isi layer/grup yang terpotong layar ikut digambar di bingkai lebih, supaya efek membaca isi ASLI (bukan pantulan / bolong)
+            const oc = this.oc || (this.oc = mkCv()), ow = W + 2 * pad[0], oh = H + 2 * pad[1];
+            if (oc.width !== ow || oc.height !== oh) { oc.width = ow; oc.height = oh; }
+            const o = oc.getContext('2d'); o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, ow, oh);
+            o.translate(pad[0], pad[1]); this.content(o, proj, L, ltt, s);
+            geo.T = [geo.T[0] + pad[0], geo.T[1] + pad[1]]; geo.pad = pad;
+            out.drawImage(this.fx.run(oc, null, passes, ltt, geo), -pad[0], -pad[1]);
+          } else out.drawImage(this.fx.run(this.lc, target, passes, ltt, geo), 0, 0);
         }
       } finally { ML.fxAdj = null; ML.fxCtx = null; }
       out.globalAlpha = 1; out.globalCompositeOperation = 'source-over';

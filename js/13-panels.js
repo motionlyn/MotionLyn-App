@@ -669,33 +669,66 @@ ML.Panels = function (E) {
   /* ================= Browser Efek ================= */
   const CATS = [['Blur', ['motionblur', 'lensblur', 'streaks'], '#2b4a7a,#1d2b4d'], ['Distorsi/Warp', ['wave', 'mirror', 'mirror2', 'squeeze', 'randdisp', 'randdispv2', 'wavev2', 'pagecurl'], '#1d6a7a,#14334a'], ['Move/Transform', ['oscillate', 'swing', 'swingv2', 'spin', 'offset', 'transform', 'flip3'], '#3d3a7a,#1b1d3d'],
     ['Ulangi', ['tiles', 'tiles2', 'tiles3'], '#7a2e6a,#2e1540'], ['Matte/Mask/Key', ['lumakey', 'lumakeyv2', 'chroma', 'chromav2', 'chromakeyadv', 'wipe2'], '#6a4a2a,#2a1d14'], ['Warna', ['solidcolor', 'gradoverlay', 'expgamma', 'exposurev2'], '#7a3a2a,#3a1520'], ['Lainnya', ['copybg', 'cchd', 'blink', 'drawprog'], '#3a4a5a,#161d28']];
+  CATS.push(...(ML.XML_CATS || []).filter(c => c[1].length)); // kategori efek XML terdaftar saat aplikasi dimuat, sebelum editor dibuka
   ML.FX_CATS = CATS;
   ML.xmlOn = () => ML.editVer() === 'am';
-  ML.setXmlOn = v => { ML.lsSet('ml.xmlfx', v ? '1' : '0'); ML.fxThumbCache = null; };
+  ML.setXmlOn = v => ML.lsSet('ml.xmlfx', v ? '1' : '0');
   const fxShown = t => ML.xmlOn() || !ML.FXDEF[t].xml;
   ML.FX_SAMPLES = Array.from({ length: 12 }, (_, i) => 'img/sample' + (i + 1) + '.png');
-  async function fxThumbs() {
-    if (ML.fxThumbCache) return ML.fxThumbCache;
-    const out = {};
-    try {
-      const imgs = (await Promise.all(ML.FX_SAMPLES.map(u => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = u; })))).filter(Boolean);
-      const fx = new ML.FX(), S = 96;
-      if (fx.ok && imgs.length) {
-        const srcs = imgs.map(im => { const c = document.createElement('canvas'); c.width = c.height = S; const q = Math.min(im.width, im.height); c.getContext('2d').drawImage(im, (im.width - q) / 2, (im.height - q) / 2, q, q, 0, 0, S, S); return c; });
-        for (const [n, t] of ML.FX_ORDER.entries()) {
-          if (!fxShown(t)) continue;
-          const src = srcs[n % srcs.length];
-          const d = ML.FXDEF[t]; if (d.thumbFile) { out[t] = 'effects/thumb/' + d.thumbFile; continue; }
-          const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
-          if (d.special) { g.globalAlpha = 0.28; for (let i = -2; i <= 2; i++) g.drawImage(src, i * 4, 0, S, S); }
-          else { const vals = {}; d.params.forEach(p => { vals[p.k] = (d.thumb && p.k in d.thumb) ? d.thumb[p.k] : p.def; }); g.drawImage(fx.run(src, src, [{ type: t, vals }], 0.3), 0, 0); }
-          out[t] = c.toDataURL('image/jpeg', 0.7);
-        }
-        fx.dispose();
+  /* v0.5.31: gambar contoh efek dulu dibuat SEMUA sekaligus saat browser dibuka (ratusan shader = macet).
+     Sekarang hanya yang tampak di layar, satu per satu di sela-sela, lalu disimpan di perangkat. */
+  const TH = (() => {
+    const S = 96; let map = null, srcs = null, fx = null, queue = [], timer = 0, obs = null, lastScroll = 0, dirty = false, running = false;
+    const load = () => { if (!map) { try { const o = JSON.parse(ML.lsGet('ml.fxthumbs') || '{}'); map = o.v === ML.VERSION && o.m ? o.m : {}; } catch (e) { map = {}; } } return map; };
+    const save = () => { if (dirty) { dirty = false; ML.lsSet('ml.fxthumbs', JSON.stringify({ v: ML.VERSION, m: map })); } };
+    const paint = (el, u) => { el.style.backgroundImage = 'url(' + u + ')'; };
+    const square = im => { const c = document.createElement('canvas'); c.width = c.height = S; const q = Math.min(im.width, im.height); c.getContext('2d').drawImage(im, (im.width - q) / 2, (im.height - q) / 2, q, q, 0, 0, S, S); return c; };
+    const samples = () => srcs || (srcs = Promise.all(ML.FX_SAMPLES.map(u => new Promise(res => { const i = new Image(); i.onload = () => res(square(i)); i.onerror = () => res(null); i.src = u; }))).then(a => a.filter(Boolean)));
+    function make(t, list) {
+      const d = ML.FXDEF[t], src = list[Math.max(0, ML.FX_ORDER.indexOf(t)) % list.length];
+      const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+      if (d.special) { g.globalAlpha = 0.28; for (let i = -2; i <= 2; i++) g.drawImage(src, i * 4, 0, S, S); }
+      else {
+        if (!fx) fx = new ML.FX(); if (!fx.ok) return null;
+        const vals = {}; d.params.forEach(p => { vals[p.k] = (d.thumb && p.k in d.thumb) ? d.thumb[p.k] : p.def; }); g.drawImage(fx.run(src, src, [{ type: t, vals }], 0.3), 0, 0);
       }
-    } catch (e) { /* tanpa thumbnail */ }
-    return (ML.fxThumbCache = out);
-  }
+      return c.toDataURL('image/jpeg', 0.7);
+    }
+    async function pump() {
+      timer = 0; if (running) return;
+      if (!queue.length) { save(); return; }
+      if (Date.now() - lastScroll < 160) { timer = setTimeout(pump, 160); return; } // jangan ganggu saat digulir
+      running = true;
+      const list = await samples(), el = queue.shift();
+      if (el && el.isConnected && list.length) {
+        const t = el.dataset.fx; let u = load()[t];
+        if (!u) { try { u = make(t, list); } catch (e) { u = null; } if (u) { map[t] = u; dirty = true; } }
+        if (u) paint(el, u);
+      }
+      running = false;
+      if (!timer) timer = setTimeout(pump, 32);
+    }
+    const seen = entries => {
+      const now = entries.filter(e => e.isIntersecting).map(e => { obs.unobserve(e.target); return e.target; });
+      if (!now.length) return;
+      queue = now.concat(queue); if (!timer) timer = setTimeout(pump, 120); // yang baru terlihat didahulukan
+    };
+    /* contoh dari file (webp bergerak): dipasang hanya selagi tampak, dilepas saat keluar layar */
+    let live = null;
+    const toggle = entries => entries.forEach(e => { e.target.style.backgroundImage = e.isIntersecting ? 'url(' + e.target.dataset.src + ')' : ''; });
+    return {
+      el(t) {
+        const el = h('div', { class: 'eth' }), d = ML.FXDEF[t];
+        if (d.thumbFile) { el.dataset.src = 'effects/thumb/' + d.thumbFile; if (!live) live = new IntersectionObserver(toggle, { rootMargin: '90px' }); live.observe(el); }
+        else if (load()[t]) paint(el, map[t]);
+        else { el.dataset.fx = t; if (!obs) obs = new IntersectionObserver(seen, { rootMargin: '120px' }); obs.observe(el); }
+        return el;
+      },
+      scrolled() { lastScroll = Date.now(); },
+      reset() { queue = []; if (obs) obs.disconnect(); if (live) live.disconnect(); }, // daftar digambar ulang
+      stop() { clearTimeout(timer); timer = 0; queue = []; if (obs) obs.disconnect(); if (live) live.disconnect(); obs = live = null; save(); if (fx && !running) { fx.dispose(); fx = null; } }
+    };
+  })();
   function addFx(L, t) {
     if (!E.guard(L)) return; E.cp(); const e = ML.makeEffect(t); L.fx.push(e);
     if (ST.panel && ST.panel.kind === 'fx') ST.panel.fxSel = e.id;
@@ -715,10 +748,10 @@ ML.Panels = function (E) {
     E.changed(true); rebuild(); ML.toast('Efek ditempel, keyframe menyesuaikan panjang layer');
   }
   function effectBrowser(L) {
-    const ov = h('div', { class: 'ebrowser' }); let cat = null, q = '', searching = false, closed = false, thumbs = {};
+    const ov = h('div', { class: 'ebrowser' }); let cat = null, q = '', searching = false, closed = false;
     const handler = () => { if (cat !== null || searching) { cat = null; searching = false; q = ''; draw(); } else close(); return true; };
-    function close() { if (closed) return; closed = true; ML.popBack(handler); ov.remove(); }
-    const th = t => { const d = h('div', { class: 'eth' }); if (thumbs[t]) d.style.backgroundImage = 'url(' + thumbs[t] + ')'; return d; };
+    function close() { if (closed) return; closed = true; TH.stop(); ML.popBack(handler); ov.remove(); }
+    const th = t => TH.el(t);
     const pick = t => { close(); addFx(L, t); ML.toast('Efek “' + ML.FXDEF[t].name.split(' (')[0] + '” ditambahkan'); };
     function draw() {
       const title = searching ? null : (cat !== null ? CATS[cat][0] : 'Browser Efek');
@@ -729,7 +762,7 @@ ML.Panels = function (E) {
       const body = h('div', { class: 'eb-body' });
       ov.replaceChildren(head, body); drawBody();
       function drawBody() {
-        body.replaceChildren();
+        TH.reset(); body.replaceChildren();
         const row = t => h('button', { class: 'ebrow', onclick: () => pick(t) }, th(t), h('div', {}, h('b', { text: ML.FXDEF[t].name }), h('small', { text: ML.FXDEF[t].params.length + ' parameter' })));
         if (searching || cat !== null) {
           const list = (searching ? ML.FX_ORDER.filter(t => fxShown(t) && ML.FXDEF[t].name.toLowerCase().includes(q.trim().toLowerCase())) : CATS[cat][1]);
@@ -740,8 +773,8 @@ ML.Panels = function (E) {
         }
       }
     }
+    ov.addEventListener('scroll', TH.scrolled, { capture: true, passive: true });
     ML.$('#overlays').append(ov); ML.pushBack(handler); draw();
-    fxThumbs().then(m => { thumbs = m; if (!closed) draw(); });
   }
 
   /* ================= top bar, tool grid, buka/tutup panel ================= */

@@ -110,10 +110,13 @@ vec2 ml_lp(){ if(u_ls<.5) return vUV; vec2 d=vUV*u_res-u_T; float det=u_A.x*u_A.
   return vec2(u_A.w*d.x-u_A.z*d.y,-u_A.y*d.x+u_A.x*d.y)/det/max(u_Lz,vec2(1.))+.5; }
 /* bingkai lebih (u_pad): uv 0..1 tetap berarti layar; isi di luar layar disimpan di pinggir kanvas */
 uniform vec2 u_pad;
-vec4 ml_t(sampler2D s, vec2 uv){ return texture2D(s,(uv+u_pad)/(1.+2.*u_pad)); }
-bool ml_out(vec2 uv){ return uv.x<-u_pad.x||uv.y<-u_pad.y||uv.x>1.+u_pad.x||uv.y>1.+u_pad.y; }
-float ml_cover(vec2 v){ if(u_mlgap>.5) return 1.; return u_pad.x+u_pad.y>0.&&!ml_out(v)?1.:0.; }
-vec2 ml_gap(vec2 v){ if(v.x>=0.&&v.x<=1.&&v.y>=0.&&v.y<=1.) return v;
+/* u_mledge: efek sesudah Lift (salin latar): bacaan di luar layar memakai piksel tepi, supaya salinan latar yang digeser tidak menyisakan
+   celah yang memperlihatkan gambar asli di bawahnya (pinggiran seperti kaca pecah) */
+uniform float u_mledge;
+vec4 ml_t(sampler2D s, vec2 uv){ if(u_mledge>.5){ vec2 h=.5/u_res; uv=clamp(uv,-u_pad+h,1.+u_pad-h); } return texture2D(s,(uv+u_pad)/(1.+2.*u_pad)); }
+bool ml_out(vec2 uv){ if(u_mledge>.5) return false; return uv.x<-u_pad.x||uv.y<-u_pad.y||uv.x>1.+u_pad.x||uv.y>1.+u_pad.y; }
+float ml_cover(vec2 v){ if(u_mlgap>.5||u_mledge>.5) return 1.; return u_pad.x+u_pad.y>0.&&!ml_out(v)?1.:0.; }
+vec2 ml_gap(vec2 v){ if(!ml_out(v)) return v; // di dalam layar/bingkai lebih: isinya asli, tidak perlu disambung
   vec4 m=u_mlGA; float det=m.x*m.w-m.z*m.y; if(abs(det)<1e-9) return v;
   vec2 t=vec2(m.x*v.x+m.z*v.y,m.y*v.x+m.w*v.y)+u_mlGT, c=vec2(m.x+m.z,m.y+m.w)*.5+u_mlGT;
   float s=u_mlGZ.x, ax=u_mlGZ.y;
@@ -212,7 +215,7 @@ ML.FX = class {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error(key, gl.getProgramInfoLog(p)); return (this.progs[key] = null); }
     const loc = {}, ex = ['u_pass', 'u_orient', 'u_V', 'u_ls'];
     (d.bufs || []).forEach(b => ex.push('u_b_' + b.id, 'u_bs_' + b.id)); (d.imgs || []).forEach(b => ex.push('u_i_' + b.id, 'u_is_' + b.id));
-    ['u_pad', 'u_vpad', 'u_tex', 'u_bg', 'u_res', 'u_time', 'u_flip', 'u_A', 'u_T', 'u_Lz', 'u_mlgap', 'u_mlGA', 'u_mlGT', 'u_mlGZ'].concat(ex, d.params.map(q => 'u_' + q.k)).forEach(n => loc[n] = gl.getUniformLocation(p, n));
+    ['u_pad', 'u_vpad', 'u_mledge', 'u_tex', 'u_bg', 'u_res', 'u_time', 'u_flip', 'u_A', 'u_T', 'u_Lz', 'u_mlgap', 'u_mlGA', 'u_mlGT', 'u_mlGZ'].concat(ex, d.params.map(q => 'u_' + q.k)).forEach(n => loc[n] = gl.getUniformLocation(p, n));
     return (this.progs[key] = { p, loc });
   }
   /** tekstur antara untuk iterasi / tahap bertingkat; dipakai per kedalaman rekursi sub-efek */
@@ -275,10 +278,12 @@ ML.FX = class {
       gl.uniform1f(pr.loc.u_pass, k); gl.uniform1f(pr.loc.u_ls, geo && geo.lsOn && !depth ? 1 : 0);
       /* kanvas berbingkai lebih: efek tetap "melihat" layar aslinya (u_res, u_T), bingkainya hanya tambahan isi */
       const pad = G.pad, rw = pad ? w - 2 * pad[0] : w, rh = pad ? h - 2 * pad[1] : h;
-      if (pr.loc.u_pad) gl.uniform2f(pr.loc.u_pad, pad ? pad[0] / rw : 0, pad ? pad[1] / rh : 0);
+      const tp = pad && !(G.lsOn && !depth); // sumber ruang-layer tidak berbingkai: bacaannya jangan digeser
+      if (pr.loc.u_pad) gl.uniform2f(pr.loc.u_pad, tp ? pad[0] / rw : 0, tp ? pad[1] / rh : 0);
       if (pr.loc.u_vpad) gl.uniform2f(pr.loc.u_vpad, pad ? pad[0] / rw : 0, pad ? pad[1] / rh : 0);
       gl.uniform2f(pr.loc.u_res, rw, rh); gl.uniform1f(pr.loc.u_time, time); gl.uniform1f(pr.loc.u_flip, B ? -1 : out.flip);
       gl.uniform4f(pr.loc.u_A, G.A[0], G.A[1], G.A[2], G.A[3]); gl.uniform2f(pr.loc.u_T, G.T[0] - (pad ? pad[0] : 0), G.T[1] - (pad ? pad[1] : 0)); gl.uniform2f(pr.loc.u_Lz, G.Z[0], G.Z[1]);
+      if (pr.loc.u_mledge) gl.uniform1f(pr.loc.u_mledge, G.edge && !(G.lsOn && !depth) ? 1 : 0);
       const F = G.gap; gl.uniform1f(pr.loc.u_mlgap, F ? F.mode : 0);
       if (F) { gl.uniform4f(pr.loc.u_mlGA, F.M[0], F.M[1], F.M[2], F.M[3]); gl.uniform2f(pr.loc.u_mlGT, F.o[0], F.o[1]); gl.uniform2f(pr.loc.u_mlGZ, F.sh, F.ax); }
       if (pr.loc.u_orient) gl.uniformMatrix4fv(pr.loc.u_orient, false, G.O || IDENT4);
@@ -313,9 +318,12 @@ ML.FX = class {
       }
     }
     if (!passes.length) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return this.cv; }
+    let lifted = false; // sudah lewat efek salin latar (Lift / CC HD)
     passes.forEach((ps, i) => {
       const last = i === passes.length - 1, tgt = last ? null : this.fb[i % 2];
       let pg = (i === 0 && lsGeo) || geo;
+      if (lifted) pg = Object.assign({ A: [1, 0, 0, 1], T: [w / 2, h / 2], Z: [w, h] }, pg, { edge: true });
+      const d = ML.FXDEF[ps.type]; if (ps.type === 'cchd' || /^lift/.test(d.stem || '')) lifted = true;
       if (ps.gap && !(pg && pg.lsOn)) pg = Object.assign({ A: [1, 0, 0, 1], T: [w / 2, h / 2], Z: [w, h] }, pg, { gap: ps.gap });
       this.exec(ps.type, ps.vals, cur, tgt ? { f: tgt.f, w, h, flip: -1 } : { f: null, w, h, flip: 1 }, time, pg, w, h, 0, ps.groups);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);

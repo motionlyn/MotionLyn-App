@@ -1,7 +1,13 @@
-# MotionLyn (App) · v0.5.32 beta
+# MotionLyn (App) · v0.5.33 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.33
+- **Pinggiran seperti kaca pecah** diperbaiki: efek geser/gelombang/buram pada layer **Lift** (salin latar) sekarang memakai piksel tepi, bukan menyisakan celah yang memperlihatkan gambar di bawahnya.
+- Ubin yang sesudahnya digerakkan/dibengkokkan kini ikut mengisi luar layar, jadi sambungannya tidak putus di pinggir.
+- Proyek lama tidak perlu diimpor ulang untuk perbaikan ini.
+- versionName `0.5.33 beta`, versionCode `533`.
 
 ## Yang baru di v0.5.32
 - Impor AM: **warna isi beranimasi** (keyframe warna pada bentuk) sekarang terbaca. Pinggiran buram mode Difference di preset jadi berwarna, bukan abu-abu. **XML perlu diimpor ulang.**

@@ -195,9 +195,12 @@ ML.Renderer = class {
 
   /** lebar bingkai tambahan [px, py] bila kotak layer melewati tepi layar (maks. 25% tiap sisi, bertingkat supaya buffer tidak sering dibuat ulang) */
   overscan(L, geo, run, W, H) {
-    // tanpa bingkai: efek yang membaca latar/gambar sendiri, bervertex khusus (objek 3D), dan ubin (punya sambungannya sendiri)
-    if (run.some(e => { const d = ML.FXDEF[e.type]; return !d || d.needsBg || (d.imgs && d.imgs.length) || d.vert || (d.groups && Object.values(d.groups).some(g => g.vert)) || /^(tile|tiles\d?)$/.test(d.stem || e.type); })) return null;
+    // tanpa bingkai: efek yang membaca latar/gambar sendiri dan bervertex khusus (objek 3D)
+    if (run.some(e => { const d = ML.FXDEF[e.type]; return !d || d.needsBg || (d.imgs && d.imgs.length) || d.vert || (d.groups && Object.values(d.groups).some(g => g.vert)); })) return null;
     const g = ML.geom(L, ML.fxCtx ? ML.fxCtx.tt : L.start); if ((g.rx3 || g.ry3) && !L.k3) return null;
+    /* v0.5.33: ubin lalu digerakkan/dibengkokkan: ubin ikut mengisi bingkai lebih, jadi efek sesudahnya membaca sambungan asli (tidak pecah di pinggir) */
+    const ti = run.findIndex(e => /^(tile|tiles\d?)$/.test(ML.FXDEF[e.type].stem || e.type));
+    if (ti >= 0) { return ti < run.length - 1 ? [Math.round(W * .125), Math.round(H * .125)] : null; }
     const A = geo.A, hx = (Math.abs(A[0]) * geo.Z[0] + Math.abs(A[2]) * geo.Z[1]) / 2, hy = (Math.abs(A[1]) * geo.Z[0] + Math.abs(A[3]) * geo.Z[1]) / 2;
     const step = (over, size) => { const f = over / size; return f < .004 ? 0 : Math.round(size * (f < .0625 ? .0625 : f < .125 ? .125 : .25)); };
     const px = step(Math.max(hx - geo.T[0], geo.T[0] + hx - W), W), py = step(Math.max(hy - geo.T[1], geo.T[1] + hy - H), H);
@@ -260,13 +263,14 @@ ML.Renderer = class {
           if (!L.k3 && inLayerSpace(run[0].type, L, proj)) { this.layerSpaceSrc(proj, L, ltt, s, passes[0].vals, geo); if (pre.length) this.lsPrefix(L, ltt, pre, geo); }
           let wrap = null; // pola ubin terakhir di tumpukan: dipakai efek-efek sesudahnya
           passes.forEach((p, i) => { p.gap = wrap; wrap = tileWrap(p.type, p.vals, geo, W, H, !i && !!geo.ls) || wrap; });
-          const pad = geo.ls ? null : this.overscan(L, geo, run, W, H);
+          const pad = this.overscan(L, geo, run, W, H);
           if (pad) { // isi layer/grup yang terpotong layar ikut digambar di bingkai lebih, supaya efek membaca isi ASLI (bukan pantulan / bolong)
             const oc = this.oc || (this.oc = mkCv()), ow = W + 2 * pad[0], oh = H + 2 * pad[1];
             if (oc.width !== ow || oc.height !== oh) { oc.width = ow; oc.height = oh; }
             const o = oc.getContext('2d'); o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, ow, oh);
             o.translate(pad[0], pad[1]); this.content(o, proj, L, ltt, s);
             geo.T = [geo.T[0] + pad[0], geo.T[1] + pad[1]]; geo.pad = pad;
+            if (geo.lsT) geo.lsT = [geo.lsT[0] + pad[0], geo.lsT[1] + pad[1]];
             out.drawImage(this.fx.run(oc, null, passes, ltt, geo), -pad[0], -pad[1]);
           } else out.drawImage(this.fx.run(this.lc, target, passes, ltt, geo), 0, 0);
         }

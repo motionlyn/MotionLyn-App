@@ -29,7 +29,7 @@ mat4 am_mat(bool inv){ vec2 o,a,b;
 vec4 am_t2D(sampler2D s, vec2 uv){ return ml_t(s,vec2(uv.x,1.-uv.y)); }
 vec4 am_tCv(sampler2D s, vec2 uv){ vec2 v=vec2(uv.x,1.-uv.y); if(ml_out(v)) return vec4(0.); return ml_t(s,v); }
 vec4 am_g2D(sampler2D s, vec2 uv){ vec2 v=vec2(uv.x,1.-uv.y); if(u_mlgap>.5) v=ml_gap(v); return texture2D(s,v); }
-vec4 am_gCv(sampler2D s, vec2 uv){ if(u_mlgap<.5) return am_tCv(s,uv); vec2 v=ml_gap(vec2(uv.x,1.-uv.y)); if(v.x<0.||v.x>1.||v.y<0.||v.y>1.) return vec4(0.); return texture2D(s,v); }
+vec4 am_gCv(sampler2D s, vec2 uv){ if(u_mlgap<.5) return am_tCv(s,uv); vec2 v=ml_gap(vec2(uv.x,1.-uv.y)); if(ml_out(v)) return vec4(0.); return texture2D(s,v); }
 void am_init(){ vec2 Z=am_Z(); acPass=int(u_pass+.5);
   acScreenNorm=vec2(vUV.x,1.-vUV.y); acScreenSize=u_res; acPreviewSize=u_res; acProjectSize=u_res;
   acLayerSize=vec2(length(u_A.xy)*Z.x,length(u_A.zw)*Z.y); acLayerSizeNorm=acLayerSize/u_res;
@@ -285,7 +285,7 @@ function convert(raw, stem) {
       .replace(/\b\w+\.texture\b/g, 'u_tex').replace(/\btexture2DCv(?:Cv)?\b/g, 'am_tCv').replace(/\btexture2D\b/g, 'am_t2D')
       .replace(/void\s+main\s*\(\s*(?:void)?\s*\)/, vert ? 'void am_vmain()' : 'void am_main()');
     code = code.replace(/\bam_t(2D|Cv)(\s*\(\s*(?:u_tex|u_b_\w+|texture)\s*,)/g, 'am_g$1$2'); // bacaan isi layer ikut sambungan ubin
-    code = code.replace(/\*\s*(step\(0\.0, uv\.x\) \* step\(uv\.x, 1\.0\) \* step\(0\.0, uv\.y\) \* step\(uv\.y, 1\.0\))/g, '* max(ml_cover(vec2(uv.x, 1.0 - uv.y)), $1)'); // Turbulent Displace memotong tepi sendiri
+    code = code.replace(/step\(0\.0,\s*(\w+)\.x\)\s*\*\s*step\(\1\.x,\s*1\.0\)\s*\*\s*step\(0\.0,\s*\1\.y\)\s*\*\s*step\(\1\.y,\s*1\.0\)/g, 'max(ml_cover(vec2($1.x, 1.0 - $1.y)), $&)'); // efek yang memotong tepi sendiri (Turbulent Displace, Streaks)
     code = fixLoops(code); if (!vert && ARRAYFIX.has(stem)) code = fixArrays(code);
     for (const r of ren) code = code.replace(new RegExp('\\b' + r + '\\b', 'g'), 'p_' + r);
     return code;

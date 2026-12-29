@@ -33,7 +33,8 @@ ML.amShapePath = (sh, w, h, out) => { // out: perekam garis pengganti Path2D (op
     else if (q && q.p) { bb(q.p[0], q.p[1]); if (q.in) bb(q.in[0], q.in[1]); if (q.out) bb(q.out[0], q.out[1]); ops.push(['pt', q]); }
     else if (q && q.closed) ops.push(['close']);
   });
-  const bw = (x1 - x0) || 1, bh = (y1 - y0) || 1, sx = w / bw, sy = h / bh, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  // bentuk hasil impor AM tanpa properti size (mis. Pie): ukuran & titik tengah asli dari parameternya, tidak direntang ke kotak
+  const fx = sh.am.fix, bw = fx ? 2 * fx[0] : (x1 - x0) || 1, bh = fx ? 2 * fx[1] : (y1 - y0) || 1, sx = w / bw, sy = h / bh, cx = fx ? 0 : (x0 + x1) / 2, cy = fx ? 0 : (y0 + y1) / 2;
   const T = a => [(a[0] - cx) * sx, (a[1] - cy) * sy];
   ops.forEach(([k, q]) => {
     if (k === 'close') { if (open && first) { if (prev && prev.out && first.in) { const o = T(prev.out), i = T(first.in), e = T(first.p); P.bezierCurveTo(o[0], o[1], i[0], i[1], e[0], e[1]); } P.closePath(); } first = prev = null; open = false; return; }

@@ -56,7 +56,7 @@ ML.exportScreen = A => {
     if (kind === 'gif') { f = Math.min(f, 15); const k = Math.min(1, 480 / Math.max(w, hh)); w = Math.max(2, Math.round(w * k)); hh = Math.max(2, Math.round(hh * k)); n = Math.min(Math.ceil(dur() * f), 150); }
     else if (n > 900) { ML.toast('Terlalu banyak frame (' + n + '). Turunkan fps atau persingkat proyek (maks 900).', 4500); return; }
     const prog = h('div', { class: 'dlg-text', text: 'Merender 0%' }); let stop = false;
-    const sh = ML.sheet('Mengekspor', b => b.append(prog, h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost', text: 'Batal', onclick: () => { stop = true; } }))), { onClose: () => { stop = true; } });
+    const sh = ML.sheet('Mengekspor', b => b.append(prog, h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost', text: 'Batalkan', onclick: () => { stop = true; } }))), { lock: true, onClose: () => { stop = true; } });
     const out = []; ML.exporting = true; P.pause(); const t0 = P.t;
     try {
       for (let i = 0; i < n && !stop; i++) {

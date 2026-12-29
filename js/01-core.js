@@ -1,5 +1,5 @@
 'use strict';
-window.ML = { VERSION: '0.5.33', LABEL: '0.5.33 beta · build 4.32' };
+window.ML = { VERSION: '0.5.34', LABEL: '0.5.34 beta · build 4.33' };
 ML.isApp = !!window.AndroidBridge || location.hostname === 'appassets.androidplatform.net'; // true di APK, false di web
 (function () {
 const memLS = {};
@@ -108,6 +108,10 @@ const IC = {
   grid: '<rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/>',
   adjust: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>',
   trimL: '<path d="M5 4v16"/><path d="M9 8l-4 4 4 4"/><rect x="12" y="7" width="8" height="10" rx="1" stroke-dasharray="2.5 2"/>',
+  extR: '<rect x="3" y="7" width="8" height="10" rx="1"/><path d="M11 12h7M15 9l3 3-3 3M21 4v16"/>',
+  extL: '<rect x="13" y="7" width="8" height="10" rx="1"/><path d="M13 12H6M9 9l-3 3 3 3M3 4v16"/>',
+  movR: '<rect x="10" y="7" width="8" height="10" rx="1" stroke-dasharray="2.5 2"/><path d="M2 12h6M5 9l3 3-3 3M21 4v16"/>',
+  movL: '<rect x="6" y="7" width="8" height="10" rx="1" stroke-dasharray="2.5 2"/><path d="M22 12h-6M19 9l-3 3 3 3M3 4v16"/>',
   trimR: '<path d="M19 4v16"/><path d="M15 8l4 4-4 4"/><rect x="4" y="7" width="8" height="10" rx="1" stroke-dasharray="2.5 2"/>',
   fill: '<path d="M5 11l6-6 7 7-6 6z"/><path d="M11 5L9 3"/><path d="M19 15c1 1.5 1.5 2.5 1.5 3.2a1.5 1.5 0 0 1-3 0c0-.7.5-1.7 1.5-3.2z"/>',
   border: '<rect x="4" y="4" width="16" height="16" rx="3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1.5" stroke-dasharray="2 2"/>',
@@ -201,7 +205,9 @@ ML.sheet = function (title, build, opts = {}) {
   const box = h('div', { class: 'sheet ' + (opts.cls || '') });
   const body = h('div', { class: 'sheet-body' });
   let closed = false;
-  const handler = () => { close(); return true; };
+  /* opts.lock (proses render/ekspor): tanpa tombol silang; ketuk luar & tombol kembali tidak membatalkan */
+  const stay = () => ML.toast('Masih diproses. Tekan "Batalkan" kalau mau berhenti.');
+  const handler = () => { if (opts.lock) stay(); else close(); return true; };
   function close() {
     if (closed) return; closed = true;
     ML.popBack(handler);
@@ -210,9 +216,9 @@ ML.sheet = function (title, build, opts = {}) {
     if (opts.onClose) opts.onClose();
   }
   box.append(h('div', { class: 'sheet-head' }, h('span', { class: 'sheet-title', text: title }),
-    h('button', { class: 'icon-btn', html: ML.icon('x'), onclick: close })), body);
+    opts.lock ? null : h('button', { class: 'icon-btn', html: ML.icon('x'), onclick: close })), body);
   back.append(box);
-  back.addEventListener('pointerdown', e => { if (e.target === back) close(); });
+  back.addEventListener('pointerdown', e => { if (e.target !== back) return; if (opts.lock) stay(); else close(); });
   $('#overlays').append(back);
   requestAnimationFrame(() => back.classList.add('open'));
   ML.pushBack(handler);

@@ -89,7 +89,7 @@ async function renderVideo(proj, o, title) {
   const ctl = {}; let running = true;
   const fill = h('i'), txt = h('div', { class: 'dlg-text', text: 'Menyiapkan…' });
   const sh = ML.sheet(title || 'Mengekspor video', body => body.append(txt, h('div', { class: 'prog' }, fill),
-    h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost', text: 'Batal', onclick: () => ctl.cancel && ctl.cancel() }))), { onClose: () => { if (running && ctl.cancel) ctl.cancel(); } });
+    h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost', text: 'Batalkan', onclick: () => ctl.cancel && ctl.cancel() }))), { lock: true, onClose: () => { if (running && ctl.cancel) ctl.cancel(); } });
   ML.exportChecker = !o.alpha;
   try {
     const r = await (o.alpha ? ML.exportWebmAlpha : ML.exportVideo)(proj, { fps: o.fps || proj.fps, w: o.w, h: o.h, audio: o.audio }, (p, info) => { fill.style.width = (p * 100).toFixed(1) + '%'; txt.textContent = Math.round(p * 100) + '% • ' + (info || 'jangan tutup aplikasi'); }, ctl);

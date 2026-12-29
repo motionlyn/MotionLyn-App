@@ -639,25 +639,27 @@ ML.Panels = function (E) {
   const TAGS = ['#ff3b1f', '#e0365a', '#f0914f', '#f7e07a', '#d96bff', '#3aa8f0'];
   function layerMenu() {
     const L = E.sel(); if (!L) return;
+    /* label dibuat pendek supaya muat dua kolom */
     const items = [], vis = L.type !== 'audio', fittable = L.type === 'image' || L.type === 'video' || L.type === 'shape';
-    if (L.type === 'group') items.push(['Buka grup', () => E.openGroup(L.id)], ['Bubarkan grup (batalkan group)', () => E.ungroupSel()]);
-    else if (vis) items.push(['Grupkan layer ini', () => E.groupSel()]);
-    items.push(['Pilih banyak layer', () => E.multiMode(true, L.id)], ['Pilih semua layer', () => E.selectAll()]);
-    if (vis) items.push(['Balik secara Horizontal', () => flip(L, 'sx')], ['Balik secara Vertikal', () => flip(L, 'sy')]);
-    if (fittable) items.push(['Sesuaikan Area Komposisi', () => fitNow(L, 'fit')], ['Isi Area Komposisi', () => fitNow(L, 'fill')], ['Regangkan ke Area Komposisi', () => fitNow(L, 'stretch')]);
-    if (isMedia(L)) items.push(['Ganti Media', () => replaceSheet(L)]);
-    if (L.type === 'shape') items.push(['Isi dengan Foto', () => openPanel('color')]);
-    if (L.type === 'shape' || L.type === 'text') items.push([(L.shape || L.text).noFill ? 'Kembalikan Isi' : 'Ubah ke Outline', () => toOutline(L)]);
+    if (L.type === 'group') items.push(['Buka grup', () => E.openGroup(L.id)], ['Bubarkan grup', () => E.ungroupSel()]);
+    else if (vis) items.push(['Grupkan', () => E.groupSel()]);
+    items.push(['Pilih banyak', () => E.multiMode(true, L.id)], ['Pilih semua', () => E.selectAll()]);
+    if (L.gfill) items.push(['Hapus warna grup', () => { if (!E.guard(L)) return; E.cp(); delete L.gfill; delete L.gfillA; ML.FILL_KEYS.forEach(k => delete L.p[k]); E.changed(true); }]);
+    if (vis) items.push(['Balik horizontal', () => flip(L, 'sx')], ['Balik vertikal', () => flip(L, 'sy')]);
+    if (fittable) items.push(['Sesuaikan layar', () => fitNow(L, 'fit')], ['Isi layar', () => fitNow(L, 'fill')], ['Regangkan layar', () => fitNow(L, 'stretch')]);
+    if (isMedia(L)) items.push(['Ganti media', () => replaceSheet(L)]);
+    if (L.type === 'shape') items.push(['Isi foto', () => openPanel('color')]);
+    if (L.type === 'shape' || L.type === 'text') items.push([(L.shape || L.text).noFill ? 'Kembalikan isi' : 'Jadi outline', () => toOutline(L)]);
     if (L.type === 'video' || L.type === 'audio') items.push(['Volume', () => openPanel('volume')]);
-    if (isMedia(L)) items.push(['Info Media', () => mediaInfo(L)]);
-    if (L.type === 'video') items.push(['3D Tracking (lacak gerakan)', () => ML.track3d(E, L)]);
-    items.push(['Naikkan Urutan Layer', () => E.moveSel(1)], ['Turunkan Urutan Layer', () => E.moveSel(-1)], ['Hapus semua keyframe layer', () => clearKeys(L)]);
+    if (isMedia(L)) items.push(['Info media', () => mediaInfo(L)]);
+    if (L.type === 'video') items.push(['3D Tracking', () => ML.track3d(E, L)]);
+    items.push(['Naikkan layer', () => E.moveSel(1)], ['Turunkan layer', () => E.moveSel(-1)], ['Hapus keyframe', () => clearKeys(L)]);
     popMenu(items, close => h('div', { class: 'pm-tags' },
       h('button', { class: 'tagbtn none' + (!L.tag ? ' on' : ''), html: I('x'), title: 'Tanpa label', onclick: () => { E.cp(); L.tag = null; E.changed(true); close(); } }),
-      ...TAGS.map(c => h('button', { class: 'tagbtn' + (L.tag === c ? ' on' : ''), style: { background: c }, onclick: () => { E.cp(); L.tag = c; E.changed(true); close(); } }))));
+      ...TAGS.map(c => h('button', { class: 'tagbtn' + (L.tag === c ? ' on' : ''), style: { background: c }, onclick: () => { E.cp(); L.tag = c; E.changed(true); close(); } }))), 'compact');
   }
-  function popMenu(items, tagsFn) {
-    const back = h('div', { class: 'popback' }), menu = h('div', { class: 'popmenu' }); let closed = false;
+  function popMenu(items, tagsFn, cls) {
+    const back = h('div', { class: 'popback' }), menu = h('div', { class: 'popmenu ' + (cls || '') }); let closed = false;
     const handler = () => { close(); return true; };
     function close() { if (closed) return; closed = true; ML.popBack(handler); back.remove(); }
     items.forEach(([label, fn]) => menu.append(h('button', { class: 'pm-item', text: label, onclick: () => { close(); fn(); } })));
@@ -668,7 +670,7 @@ ML.Panels = function (E) {
 
   /* ================= Browser Efek ================= */
   const CATS = [['Blur', ['motionblur', 'lensblur', 'streaks'], '#2b4a7a,#1d2b4d'], ['Distorsi/Warp', ['wave', 'mirror', 'mirror2', 'squeeze', 'randdisp', 'randdispv2', 'wavev2', 'pagecurl'], '#1d6a7a,#14334a'], ['Move/Transform', ['oscillate', 'swing', 'swingv2', 'spin', 'offset', 'transform', 'flip3'], '#3d3a7a,#1b1d3d'],
-    ['Ulangi', ['tiles', 'tiles2', 'tiles3'], '#7a2e6a,#2e1540'], ['Matte/Mask/Key', ['lumakey', 'lumakeyv2', 'chroma', 'chromav2', 'chromakeyadv', 'wipe2'], '#6a4a2a,#2a1d14'], ['Warna', ['solidcolor', 'gradoverlay', 'expgamma', 'exposurev2'], '#7a3a2a,#3a1520'], ['Lainnya', ['copybg', 'cchd', 'blink', 'drawprog'], '#3a4a5a,#161d28']];
+    ['Ulangi', ['tiles', 'tiles2', 'tiles3', 'repeatline'], '#7a2e6a,#2e1540'], ['Matte/Mask/Key', ['lumakey', 'lumakeyv2', 'chroma', 'chromav2', 'chromakeyadv', 'wipe2'], '#6a4a2a,#2a1d14'], ['Warna', ['solidcolor', 'gradoverlay', 'expgamma', 'exposurev2'], '#7a3a2a,#3a1520'], ['Lainnya', ['copybg', 'cchd', 'blink', 'drawprog'], '#3a4a5a,#161d28']];
   CATS.push(...(ML.XML_CATS || []).filter(c => c[1].length)); // kategori efek XML terdaftar saat aplikasi dimuat, sebelum editor dibuka
   ML.FX_CATS = CATS;
   ML.xmlOn = () => ML.editVer() === 'am';
@@ -801,8 +803,13 @@ ML.Panels = function (E) {
     const tb = (ic, title, fn, on) => h('button', { class: 'tb' + (on ? ' on' : ''), title, 'aria-label': title, html: I(ic), onclick: fn });
     const tt = (ic, label, fn, dis) => h('button', { class: 'tt' + (dis ? ' dis' : ''), html: I(ic) + '<span>' + label + '</span>', onclick: dis ? () => ML.toast(dis) : fn });
     const timed = L.type === 'video' || L.type === 'audio';
+    const zone = ST.toolZone = E.zoneOf(L, E.P.t); // di dalam layer: pangkas/potong; di luar: panjangkan atau pindahkan ke playhead
+    const lb = (ic, text, title, fn) => h('button', { class: 'tb lbl', title, 'aria-label': title, html: I(ic) + '<span>' + text + '</span>', onclick: fn });
+    const cut = zone === 'inside'
+      ? [tb('trimL', 'Pangkas bagian kiri sampai playhead', E.trimStart), tb('scissors', 'Potong di playhead', E.splitSel), tb('trimR', 'Pangkas bagian kanan dari playhead', E.trimEnd)]
+      : h('div', { class: 'trim3' }, lb(zone === 'after' ? 'extR' : 'extL', 'Panjangkan', 'Panjangkan layer sampai playhead', E.extendToHead), lb(zone === 'after' ? 'movR' : 'movL', 'Pindahkan', 'Pindahkan layer ke playhead', E.moveToHead));
     host.append(h('div', { class: 'trow r5' },
-      tb('trimL', 'Pangkas bagian kiri sampai playhead', E.trimStart), tb('scissors', 'Potong di playhead', E.splitSel), tb('trimR', 'Pangkas bagian kanan dari playhead', E.trimEnd),
+      cut,
       tb(L.locked ? 'unlock' : 'lock', L.locked ? 'Buka kunci' : 'Kunci layer', E.toggleLock, L.locked),
       timed ? tb(L.muted ? 'mute' : 'volume', L.muted ? 'Bunyikan' : 'Bisukan', E.toggleMute, L.muted) : tb(L.hidden ? 'eyeoff' : 'eye', L.hidden ? 'Tampilkan' : 'Sembunyikan', E.toggleHide, L.hidden)));
     if (L.type === 'audio') {

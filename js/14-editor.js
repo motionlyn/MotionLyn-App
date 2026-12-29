@@ -290,6 +290,7 @@ ML.Editor = function (proj) {
     const s = ML.fmt(t, proj.fps); if (chip.textContent !== s) chip.textContent = s;
     const hit = markerHit(t); if (hit !== phHit) { phHit = hit; phLine.classList.toggle('hit', hit); chip.classList.toggle('hit', hit); }
     positionInner(); drawRuler();
+    if (ST.toolZone && ST.sel && !ST.panel) { const L = sel(); if (L && zoneOf(L, t) !== ST.toolZone) PN.renderTools(); }
     const now = performance.now(); if (now - updT > 90) { updT = now; refreshPanel(); }
   }
 
@@ -339,7 +340,7 @@ ML.Editor = function (proj) {
       drag.keys.forEach(({ a, k }) => { k.t = nt; }); drag.keys.forEach(({ a }) => a.k.sort((p, q) => p.t - q.t));
       drag.kfd.style.left = nt * ST.pps - 5 + 'px'; drag.kfd.dataset.t = nt; draw(); scheduleSave();
     }
-    else if (drag.mode === 'move') { cp('mv' + L.id); L.start = Math.max(0, snapMove(L, Math.max(0, drag.s0 + d)));  buildLanes(); P.syncMedia(false); draw(); scheduleSave(); }
+    else if (drag.mode === 'move') { cp('mv' + L.id); shiftLayer(L, Math.max(0, snapMove(L, Math.max(0, drag.s0 + d))) - L.start); buildLanes(); P.syncMedia(false); draw(); scheduleSave(); }
     else if (drag.mode === 'trimL') {
       cp('tl' + L.id);
       let s = snapEdge(L, drag.s0 + d), delta = s - drag.s0;
@@ -510,7 +511,39 @@ ML.Editor = function (proj) {
     const L = sel(); if (!L || !guard(L)) return;
     if (P.t - L.start < 0.02 || L.start + L.dur - P.t < 0.02) { ML.toast('Geser playhead ke dalam layer untuk memotong'); return; }
     if (proj.layers.some(l => l.parent === L.id && l.plocal)) { ML.toast('Layer ini jadi induk layer lain, tidak bisa dipotong (gerakan anaknya akan putus)', 3500); return; }
-    cp(); ML.splitLayer(proj, L, P.t); P.syncMedia(false); changed(true); ML.toast('Layer dipotong');
+    cp(); const B = ML.splitLayer(proj, L, P.t); if (B && L.type === 'group') splitKids(L, B, P.t); P.syncMedia(false); changed(true); ML.toast('Layer dipotong');
+  }
+  const zoneOf = (L, t) => t < L.start - 0.002 ? 'before' : t > L.start + L.dur + 0.002 ? 'after' : 'inside';
+  /* geser layer beserta isi grupnya (anak grup memakai waktu timeline utama) */
+  function shiftLayer(L, d) {
+    if (!d) return; L.start += d;
+    if (L.type === 'group') { const ids = descIds(L.id); proj.layers.forEach(k => { if (ids.has(k.id)) k.start += d; }); }
+  }
+  function moveToHead() {
+    const L = sel(); if (!L || !guard(L)) return; const z = zoneOf(L, P.t); if (z === 'inside') return;
+    cp(); shiftLayer(L, z === 'before' ? P.t - L.start : P.t - (L.start + L.dur)); P.syncMedia(false); changed(true); renderBar();
+  }
+  function extendToHead() {
+    const L = sel(); if (!L || !guard(L)) return; const z = zoneOf(L, P.t); if (z === 'inside') return;
+    if (z === 'after') {
+      let nd = P.t - L.start; if (isMedia(L) && L.srcDur) nd = Math.min(nd, L.srcDur - L.trimIn);
+      if (nd <= L.dur + 0.002) { ML.toast('Media sudah sampai ujung, tidak bisa dipanjangkan lagi'); return; }
+      cp(); L.dur = nd;
+    } else {
+      let d = L.start - P.t; if (isMedia(L)) d = Math.min(d, L.trimIn || 0);
+      if (d <= 0.002) { ML.toast('Media sudah dari awal, tidak bisa dipanjangkan ke kiri'); return; }
+      cp(); L.start -= d; L.dur += d; if (isMedia(L)) L.trimIn -= d;
+      const keep = a => a.k.forEach(k => { k.t += d; }); // keyframe tetap di waktu yang sama pada timeline
+      Object.values(L.p).forEach(keep); L.fx.forEach(e => Object.values(e.p).forEach(keep));
+    }
+    P.syncMedia(false); changed(true); renderBar();
+  }
+  /* potong grup: isinya ikut dibagi, bagian sesudah titik potong pindah ke grup baru */
+  function splitKids(A, B, t) {
+    proj.layers.filter(k => k.gid === A.id).forEach(k => {
+      if (k.start >= t - 0.02) k.gid = B.id;
+      else if (k.start + k.dur > t + 0.02) { const K = ML.splitLayer(proj, k, t); if (!K) return; K.gid = B.id; if (k.type === 'group') splitKids(k, K, t); }
+    });
   }
   function dupSel() { const L = sel(); if (!L) return; cp(); const C = dupTree(L); select(C.id); scheduleSave(); }
   function moveSel(d) {
@@ -815,7 +848,7 @@ ML.Editor = function (proj) {
   ML.onRootBack = () => { if (ST.panel) { PN.closePanel(); return true; } if (ST.mm) { multiMode(false); return true; } if (ST.sel) { select(null); return true; } if (ST.grp) { exitGroup(); return true; } return ML.confirmTap('Ketuk sekali lagi untuk keluar ke beranda', exit); };
 
   const E = { proj, P, ST, rend, box, top, tools, pframe, nameIn, sel, select, cp, changed, scheduleSave, guard, eps, buildLanes, draw, exit, settingsSheet, exportSheet,
-    multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, toggleLock, toggleMute, toggleHide, voiceFemale, moveSel, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
+    multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, zoneOf, extendToHead, moveToHead, toggleLock, toggleMute, toggleHide, voiceFemale, moveSel, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
   const PN = ML.Panels(E);
 
   ST.pvH = modeH(ST.pvMode);

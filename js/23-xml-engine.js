@@ -192,6 +192,17 @@ ML.geomPrev = (L, t, dt) => {
 
 /* ================= konversi XML -> definisi efek ================= */
 ML.XML_ID = {}; ML.XML_THUMB = {};
+/* Repeat Line AM tidak punya shader: parameternya didaftarkan di sini, gambarnya dikerjakan renderer (copiesOf) */
+{
+  const P = [], pmap = [], num = (id, l, min, max, def, step, unit) => { P.push(NUM(id, l, min, max, def, step, unit)); pmap.push({ id, g: id, kind: 'n' }); };
+  const pt = (id, l, x, y) => { P.push(NUM(id + '_x', l + ' X', -2000, 2000, x, 1), NUM(id + '_y', l + ' Y', -2000, 2000, y, 1)); pmap.push({ id, g: id, kind: 'p' }); };
+  num('count', 'Jumlah salinan', 1, 60, 5, 1); pt('position', 'Ujung garis', 500, 0); pt('offset', 'Geser bertahap', 0, 0);
+  num('angle', 'Sudut', -720, 720, 0, 1, '°'); num('scale', 'Skala', 0, 10, 1, .01); num('alpha', 'Alpha', 0, 1, 1, .01);
+  num('start', 'Awal rentang', 0, 1, 0, .01); num('end', 'Akhir rentang', 0, 1, 1, .01); num('phase', 'Fase', -1, 2, 0, .01);
+  P.push(SEL('invert', 'Balik urutan', ['Mati', 'Hidup'], 0)); pmap.push({ id: 'invert', g: 'invert', kind: 'b' });
+  ML.FXDEF.repeatline = { name: 'Repeat Line (salinan berjajar)', icon: 'fx', special: true, params: P, pmap };
+  ML.XML_ID['com.alightcreative.effects.repeat.line'] = 'repeatline'; ML.FX_ORDER.push('repeatline');
+}
 const NOT_READY = new Set(['test', 'test2', 'test3', 'testblur', 'layernormtest', 'outline-bad', 'maskblur']);
 function convert(raw, stem) {
   const doc = new DOMParser().parseFromString(raw, 'text/xml');

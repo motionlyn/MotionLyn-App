@@ -93,6 +93,7 @@ const mimeOf = it => it.mime || (it.kind === 'image' ? 'image/png' : it.kind ===
 const FONT_TO_AM = { 'sans-serif': 'Roboto', serif: 'Merriweather', monospace: 'Roboto Mono', cursive: 'Lora', fantasy: 'Montserrat' };
 const SERIF = /merriweather|lora|playfair|serif|slab/i, MONO = /mono/i;
 const SHAPE_TO_AM = { rect: '.rect', ellipse: '.circle', triangle: '.triangle', star: '.star' };
+const NULL_MOVE = /\.(oscillate\d?|swing\d?|shake\d?|spin|transform|pulsate\d?|move-along-path\d?)$/;
 const AM_IN_FX = { 'com.alightcreative.effects.drawing.progress': 'drawprog' }; // efek AM tanpa shader, ditangani renderer
 const AM_TO_SHAPE = { rect: 'rect', circle: 'ellipse', ellipse: 'ellipse', triangle: 'triangle', star: 'star' };
 /* ---- bentuk bebas AM: <shape><path d="..."/> (koordinat piksel relatif terhadap posisi layer) ---- */
@@ -249,8 +250,9 @@ async function build(proj, opts = {}) {
       await emit(Ly.id, ms(Ly.start), depth + 2);
       const inner = body; body = outer;
       const kids = [transformXml(Ly, I + '  '), ...styleXml(Ly, I + '  '), ...effectsXml(Ly, I + '  ')];
+      if (Ly.gfill) kids.push(I + '  <fillColor value="' + amColor(Ly.gfill, (Ly.gfillA == null ? 1 : Ly.gfillA) * 255) + '" />');
       kids.push(I + '  <scene title="' + esc(Ly.name) + '" width="' + Math.round(Ly.bw) + '" height="' + Math.round(Ly.bh) + '" fps="' + proj.fps + '" totalTime="' + ms(Ly.dur) + '">\r\n' + inner.join('\r\n') + '\r\n' + I + '  </scene>');
-      body.push(I + '<embedScene' + common + '>\r\n' + kids.join('\r\n') + '\r\n' + I + '</embedScene>'); rep.layers++; continue;
+      body.push(I + '<embedScene' + common + (Ly.gfill ? ' fillType="color"' : '') + '>\r\n' + kids.join('\r\n') + '\r\n' + I + '</embedScene>'); rep.layers++; continue;
     }
     if (Ly.ph && Ly.type === 'shape' && Ly.ph.uri) { // slot media kosong: tulis kembali sebagai layer media dengan alamat aslinya
       const ph = Ly.ph, src = esc(ph.uri), inT = ph.inTime > 0 ? ' inTime="' + ms(ph.inTime) + '"' : '', outT = ' outTime="' + ms((ph.inTime || 0) + Ly.dur) + '"'; phMedia.set(ph.uri, ph);
@@ -274,12 +276,17 @@ async function build(proj, opts = {}) {
     } else if (Ly.type === 'shape') {
       const s = Ly.shape || {}, am = s.am && ML.AM_SHAPES && ML.AM_SHAPES[s.am.id];
       const fmN = s.fillMedia && nameFor(s.fillMedia.mediaId), gr = s.grad && s.grad.on;
-      open = '<shape' + common + (fmN ? ' fillType="media" fillImage="' + esc(uriOf(s.fillMedia.mediaId)) + '" mediaFillMode="' + (s.fillMedia.mode || 'fill') + '"' : ' fillType="' + (s.noFill ? 'none' : gr ? 'gradient' : 'color') + '" mediaFillMode="fill"') + (s.path ? '' : ' s="' + (am ? '.' + s.am.id : SHAPE_TO_AM[s.kind] || '.rect') + '"');
+      open = '<shape' + common + (fmN ? ' fillType="media" fillImage="' + esc(uriOf(s.fillMedia.mediaId)) + '" mediaFillMode="' + (s.fillMedia.mode || 'fill') + '"' : ' fillType="' + (s.noFill ? 'none' : gr ? 'gradient' : 'color') + '" mediaFillMode="fill"') + (s.path ? '' : ' s="' + (am ? '.' + s.am.id : SHAPE_TO_AM[s.kind] || '.rect') + '"') + (am && s.am.fix ? ' ml-fix="' + s.am.fix.map(f6).join(',') + '"' : '');
       const fk = ML.FILL_KEYS.map(k => Ly.p[k]), fcx = fk[0] && animOut(fk, Ly.dur, v => amColor('#' + hex2(v[0]) + hex2(v[1]) + hex2(v[2]), v[3]));
       kids.push(fcx && fcx.kfs ? I + '  <fillColor>\r\n' + kfXml(fcx.kfs, I + '    ') + '\r\n' + I + '  </fillColor>' : I + '  <fillColor value="' + amColor(s.fill, s.fillA != null ? s.fillA * 255 : 255) + '" />');
       if (gr) { const g = s.grad; kids.push(I + '  <gradient type="' + (g.kind || 'linear') + '" startColor="' + amColor(g.c1, (g.a1 == null ? 1 : g.a1) * 255) + '" endColor="' + amColor(g.c2, (g.a2 == null ? 1 : g.a2) * 255) + '" start="' + g.s.map(f6).join(',') + '" end="' + g.e.map(f6).join(',') + '" />'); }
       if (s.strokeW > 0) kids.push(I + '  <path-stroke direction="' + (s.strokeDir || 'centered') + '" end-size="1.500000">\r\n' + I + '    <color value="' + amColor(s.strokeColor, s.strokeA != null ? s.strokeA * 255 : 255) + '" />\r\n' + I + '    <size value="' + f6(s.strokeW * SCALE_K) + '" />\r\n' + I + '  </path-stroke>');
       if (s.path) kids.push(I + '  <path d="' + esc(s.path.d) + '" />');
+      if (am && !s.path) am.params.forEach(q => { // parameter bentuk AM (jari-jari, sudut, ...) ikut ditulis, juga yang ber-keyframe
+        const v = s.am.p[q.id], an = (s.amA && s.amA[q.id]) || (v === undefined ? null : q.pt ? [{ v: v.x }, { v: v.y }] : [{ v }]); if (!an) return;
+        const o = animOut(an, Ly.dur, a => q.pt ? f6(a[0]) + ',' + f6(a[1]) : f6(a[0])), tag = '<property name="' + q.id + '" type="' + (q.pt ? 'vec2' : 'float') + '"';
+        kids.push(o.kfs ? I + '  ' + tag + '>\r\n' + kfXml(o.kfs, I + '    ') + '\r\n' + I + '  </property>' : I + '  ' + tag + ' value="' + o.value + '" />');
+      });
     } else if (Ly.type === 'text') {
       const t = Ly.text || {}, fam = FONT_TO_AM[t.font] || String(t.font || 'Roboto').split(',')[0].replace(/["']/g, '');
       const fontAm = t.custom ? (t.amFont && ML.fonts.famOf(decodeURIComponent((/name=([^&]+)/.exec(t.amFont) || [0, ''])[1].replace(/\+/g, ' '))) === t.custom ? t.amFont : 'imported?name=' + ML.fonts.fileOf(t.custom)) : 'googlefonts?name=' + fam + '&weight=' + (t.bold ? 700 : 400);
@@ -482,7 +489,8 @@ ML.importAMXML = async files => {
   const LAYER_TAGS = ['audio', 'shape', 'text', 'video', 'image', 'nullobj', 'group', 'embedScene'];
   const kids = []; // daftar datar. <group> berisi layer, dan <embedScene> (= "Group" di AM: scene bersarang dengan kanvas sendiri) diratakan:
   // isinya diangkat ke linimasa utama, berinduk ke grupnya; id diberi awalan agar unik; waktu digeser ke awal grup; lokasi dihitung dari tengah kanvas scene.
-  const shiftT = (e, t0) => { if (!t0) return; ['startTime', 'endTime'].forEach(k => { if (e.getAttribute(k) != null) e.setAttribute(k, String(Math.round(num(e.getAttribute(k), 0) + t0))); }); };
+  /* waktu isi grup -> linimasa utama. speed grup AM: isi diputar k = 1/speed kali panjangnya (keyframe AM berupa pecahan durasi, jadi ikut sendiri) */
+  const shiftT = (e, t0, k = 1, cut = 0) => { if (!t0 && k === 1 && !cut) return; ['startTime', 'endTime'].forEach(a => { if (e.getAttribute(a) != null) e.setAttribute(a, String(Math.round(t0 + (num(e.getAttribute(a), 0) - cut) * k))); }); };
   const expand = (list, ctx) => {
     for (const e of list) {
       const tg = e.nodeName, isL = LAYER_TAGS.includes(tg);
@@ -493,14 +501,14 @@ ML.importAMXML = async files => {
         else if (!pa && ctx.pid && e.getAttribute('id') != null) e.setAttribute('parent', ctx.pid); // isi <group> lama: berinduk ke grupnya
         if (ctx.gid) e.setAttribute('gid', ctx.gid); // layer di dalam <embedScene> (Group AM) = anak layer grup
         if (ctx.w) { e.setAttribute('ml-w', ctx.w); e.setAttribute('ml-h', ctx.h); } // ukuran scene grup: posisi bawaan = tengahnya
-        shiftT(e, ctx.t0); if (ctx.hidden) e.setAttribute('hidden', 'true');
+        shiftT(e, ctx.t0, ctx.k, ctx.cut); if (ctx.hidden) e.setAttribute('hidden', 'true');
       }
       kids.push(e);
-      if (tg === 'group') expand([...e.children].filter(c => LAYER_TAGS.includes(c.nodeName)), { pid: e.getAttribute('id'), pre: ctx.pre, gid: ctx.gid, t0: ctx.t0, w: ctx.w, h: ctx.h, hidden: ctx.hidden || e.getAttribute('hidden') === 'true' });
+      if (tg === 'group') expand([...e.children].filter(c => LAYER_TAGS.includes(c.nodeName)), { pid: e.getAttribute('id'), pre: ctx.pre, gid: ctx.gid, t0: ctx.t0, k: ctx.k, cut: ctx.cut, w: ctx.w, h: ctx.h, hidden: ctx.hidden || e.getAttribute('hidden') === 'true' });
       else if (tg === 'embedScene') {
         const sc = [...e.children].find(c => c.nodeName === 'scene'); if (!sc) continue;
         const id = e.getAttribute('id');
-        expand([...sc.children].filter(c => LAYER_TAGS.includes(c.nodeName) || c.nodeName === 'media'), { pid: null, pre: id, gid: id, t0: num(e.getAttribute('startTime'), 0), w: sc.getAttribute('width'), h: sc.getAttribute('height'), hidden: ctx.hidden || e.getAttribute('hidden') === 'true' });
+        expand([...sc.children].filter(c => LAYER_TAGS.includes(c.nodeName) || c.nodeName === 'media'), { pid: null, pre: id, gid: id, t0: num(e.getAttribute('startTime'), 0), k: (ctx.k || 1) / (num(e.getAttribute('speed'), 1) > 0.01 ? num(e.getAttribute('speed'), 1) : 1), cut: num(e.getAttribute('inTime'), 0), w: sc.getAttribute('width'), h: sc.getAttribute('height'), hidden: ctx.hidden || e.getAttribute('hidden') === 'true' });
       }
     }
   };
@@ -538,7 +546,7 @@ ML.importAMXML = async files => {
     return hint || 'image';
   };
   const nodes = new Map(); // id -> transform lokal (objek null & layer) untuk rantai induk
-  for (const el of kids) { if (['media', 'bookmark'].includes(el.nodeName) || el.getAttribute('id') == null) continue; const n = readXf(el, W, H); n.group = el.nodeName === 'group'; if (n.group) { n.fxEls = [...el.children].filter(c => c.nodeName === 'effect'); n.label = el.getAttribute('label') || el.nodeName; } nodes.set(n.id, n); }
+  for (const el of kids) { if (['media', 'bookmark'].includes(el.nodeName) || el.getAttribute('id') == null) continue; const n = readXf(el, W, H); n.group = el.nodeName === 'group'; n.isNull = el.nodeName === 'nullobj'; if (n.group || n.isNull) { n.fxEls = [...el.children].filter(c => c.nodeName === 'effect'); n.label = el.getAttribute('label') || el.nodeName; } nodes.set(n.id, n); }
 
   /** bangun satu efek MotionLyn dari elemen <effect> AM. fdur = durasi pemilik efek (untuk skala kunci), shift = geseran waktu ke linimasa layer. null bila tak punya padanan. */
   const fxFrom = (fe, fdur, shift) => {
@@ -576,7 +584,7 @@ ML.importAMXML = async files => {
     const size = (e, d) => { const q = sub(e, 'size'); return q ? animIn(q, fdur, one, 1, [d])[0].v : d; };
     const color = (e, d) => { const q = sub(e, 'color'), v = q && (q.getAttribute('value') || (q.querySelector('kf') && q.querySelector('kf').getAttribute('v'))); return parseColor(v || d); };
     const b = kid('border');
-    if (b) {
+    if (b && b.getAttribute('enabled') !== 'false') {
       const w = size(b, 10), rs = restScale(Ly), c = color(b, '#ffffffff'), dir = b.getAttribute('direction') === 'inside' ? 'inside' : 'outside';
       if (w > 0) {
         if (Ly.type === 'text') { Ly.text.strokeW = w * textK / rs; Ly.text.strokeColor = hexOf(c); }
@@ -585,7 +593,7 @@ ML.importAMXML = async files => {
       }
     }
     const sd = kid('shadow');
-    if (sd) { const c = color(sd, '#e6000000'); Ly.shadow = { on: true, c: hexOf(c), a: Math.round(c.a / 255 * 100), b: size(sd, 10), x: 0, y: 0 }; }
+    if (sd && sd.getAttribute('enabled') !== 'false') { const c = color(sd, '#e6000000'); Ly.shadow = { on: true, c: hexOf(c), a: Math.round(c.a / 255 * 100), b: size(sd, 10), x: 0, y: 0 }; }
   };
   const grpFxNoted = new Set(), gidMap = new Map();
   const byAm = new Map(), links = []; // id AM -> layer MotionLyn, dan daftar anak yang perlu dikaitkan ke induknya
@@ -630,12 +638,17 @@ ML.importAMXML = async files => {
     const isPh = !!phUri && !it, phInfo = isPh ? (mediaInfo.get(phUri) || {}) : null;
     const szA = sizeEl && tag !== 'embedScene' && sizeEl.querySelector('kf') ? animIn(sizeEl, dur, vec, 2, [100, 100]) : null; // ukuran ber-keyframe (Edit Bentuk)
     let sz = szA ? [szA[0].v, szA[1].v] : sizeEl && tag !== 'embedScene' ? nums(sizeEl.getAttribute('value')) : null;
-    let freePath = null;
+    let freePath = null, amFix = null;
     if (rectP) sz = rectP;
     else if (freeD) { const bb = pathBox(freeD); const X = Math.max(Math.abs(bb.x), Math.abs(bb.x + bb.width), 1), Y = Math.max(Math.abs(bb.y), Math.abs(bb.y + bb.height), 1); sz = [X, Y]; freePath = { d: freeD, bw: X, bh: Y }; }
     else if (tag === 'shape') { // bentuk AM: ukuran dari parameternya (bawaan .rect dkk. = 100,100 = setengah ukuran)
       const d = ML.AM_SHAPES && ML.AM_SHAPES[sEarly];
-      if (d && !szA) { const pv = {}; d.params.forEach(q => { pv[q.id] = q.pt ? { x: q.def.x, y: q.def.y } : q.def; const e = [...el.children].find(c => c.nodeName === 'property' && c.getAttribute('name') === q.id); if (!e) return; const a = q.pt ? animIn(e, dur, vec, 2, [q.def.x, q.def.y]) : animIn(e, dur, one, 1, [q.def]); pv[q.id] = q.pt ? { x: a[0].v, y: a[1].v } : a[0].v; }); sz = amShapeSize(sEarly, pv) || sz; }
+      if (d && !szA) { const pv = {}; d.params.forEach(q => { pv[q.id] = q.pt ? { x: q.def.x, y: q.def.y } : q.def; const e = [...el.children].find(c => c.nodeName === 'property' && c.getAttribute('name') === q.id); if (!e) return; const a = q.pt ? animIn(e, dur, vec, 2, [q.def.x, q.def.y]) : animIn(e, dur, one, 1, [q.def]); pv[q.id] = q.pt ? { x: a[0].v, y: a[1].v } : a[0].v; });
+        const fx0 = el.getAttribute('ml-fix') ? nums(el.getAttribute('ml-fix')) : null;
+        if (fx0 && fx0.length > 1) amFix = fx0;
+        else if (byML && sizeEl) { /* ekspor MotionLyn: ukuran yang ditulis sudah benar */ }
+        else if (!sizeEl && 'radius' in pv) { const r = Math.max(1, +pv.radius || 0); amFix = sz = [r, r]; } // Pie dkk.: kotak = jari-jari, walau sudutnya sedang nol
+        else sz = amShapeSize(sEarly, pv) || sz; }
       if (!sz || sz.length < 2) sz = [100, 100];
     }
     if (sz && sz.length >= 2) { bw = sz[0]; bh = sz[1]; } else if (it && it.w) { [bw, bh] = ML.fitBox(it.w, it.h, proj); }
@@ -643,6 +656,11 @@ ML.importAMXML = async files => {
     const Ly = ML.makeLayer(proj, type, { name: label, mediaId: it ? it.id : null, start: st, dur, bw, bh, srcDur: it ? it.dur || 0 : 0 });
     Ly.dur = dur; Ly.start = st; Ly.name = label; if (el.getAttribute('hidden') === 'true') Ly.hidden = true;
     if (type === 'group') gidMap.set(el.getAttribute('id'), Ly.id);
+    if (type === 'group' && ft === 'color') { // Color & Fill pada Group AM: seluruh isi grup jadi satu warna (bentuknya tetap)
+      const fc = [...el.children].find(c => c.nodeName === 'fillColor'), c = colorOf(fc);
+      Ly.gfill = hexOf(c); if (c.a < 255) Ly.gfillA = c.a / 255;
+      if (fc && fc.querySelector('kf')) { const a = animIn(fc, dur, colConv, 4, [255, 255, 255, 255]); if (a.some(x => x.k.length)) ML.FILL_KEYS.forEach((k, i) => { Ly.p[k] = a[i]; }); }
+    }
     if (el.getAttribute('gid')) Ly.gid = gidMap.get(el.getAttribute('gid')) || null;
     if (szA) { Ly.p.sw = szA[0]; Ly.p.sh = szA[1]; }
     { const bl = el.getAttribute('blending'); if (bl) { Ly.blend = BLEND_MAP[bl] || (ML.BLENDS.some(b => b[0] === bl) ? bl : 'normal'); if (!BLEND_MAP[bl] && Ly.blend === 'normal') rep.fxApprox.push('blending “' + bl + '” → Normal — ' + label); } }
@@ -665,7 +683,7 @@ ML.importAMXML = async files => {
       if (gEl) { const g1 = parseColor(gEl.getAttribute('startColor')), g2 = parseColor(gEl.getAttribute('endColor')), sp = nums(gEl.getAttribute('start')), ep = nums(gEl.getAttribute('end')), ty = gEl.getAttribute('type') || 'linear';
         Ly.shape.grad = { on: true, kind: ty === 'radial' ? 'radial' : /sweep|conic|angular/.test(ty) ? 'sweep' : 'linear', c1: hexOf(g1), c2: hexOf(g2), a1: g1.a / 255, a2: g2.a / 255, s: sp.length > 1 ? sp : [0, 0], e: ep.length > 1 ? ep : [1, 1] }; }
       if (keepShape && it) { const mf0 = el.getAttribute('mediaFillMode') || 'fill'; Ly.shape.fillMedia = { mediaId: it.id, mode: mf0 === 'fit' || mf0 === 'stretch' ? mf0 : 'fill' }; }
-      if ((!miss || keepShape) && !kind) { if (ML.AM_SHAPES && ML.AM_SHAPES[sRaw]) { const d = ML.AM_SHAPES[sRaw], p = {}; d.params.forEach(q => { p[q.id] = q.pt ? { x: q.def.x, y: q.def.y } : q.def; }); Ly.shape.am = { id: sRaw, p };
+      if ((!miss || keepShape) && !kind) { if (ML.AM_SHAPES && ML.AM_SHAPES[sRaw]) { const d = ML.AM_SHAPES[sRaw], p = {}; d.params.forEach(q => { p[q.id] = q.pt ? { x: q.def.x, y: q.def.y } : q.def; }); Ly.shape.am = { id: sRaw, p }; if (amFix) Ly.shape.am.fix = amFix;
         const pe = n => [...el.children].find(c => c.nodeName === 'property' && c.getAttribute('name') === n); // nilai + keyframe parameter bentuk AM
         d.params.forEach(q => { const e = pe(q.id); if (!e) return;
           const a = q.pt ? animIn(e, dur, vec, 2, [q.def.x, q.def.y]) : animIn(e, dur, one, 1, [q.def]);
@@ -713,8 +731,9 @@ ML.importAMXML = async files => {
     { const seenG = new Set(); let q = ND.parent && nodes.get(ND.parent);
       while (q && !seenG.has(q.id)) {
         seenG.add(q.id);
-        if (q.group && q.fxEls && q.fxEls.length) for (const fe of q.fxEls) {
+        if ((q.group || q.isNull) && q.fxEls && q.fxEls.length) for (const fe of q.fxEls) {
           if (fe.getAttribute('hidden') === 'true') continue;
+          if (q.isNull && !NULL_MOVE.test(fe.getAttribute('id') || '')) continue; // Null tak bergambar: hanya efek gerak yang berpengaruh ke anaknya
           const r = fxFrom(fe, q.dur, q.start - ND.start), nk = q.id + '|' + fe.getAttribute('id');
           if (r.skip) { if (!grpFxNoted.has(nk)) { grpFxNoted.add(nk); rep.fxSkipped.push(r.skip + ' — grup ' + q.label); } }
           else { Ly.fx.push(r.e); if (!grpFxNoted.has(nk)) { grpFxNoted.add(nk); rep.fxApprox.push(((ML.FXDEF[r.e.type] && ML.FXDEF[r.e.type].name) || r.e.type).split(' (')[0] + ' — diterapkan ke tiap layer di grup ' + q.label); } }

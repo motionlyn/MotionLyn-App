@@ -1,7 +1,17 @@
-# MotionLyn (App) · v0.5.33 beta
+# MotionLyn (App) · v0.5.34 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.34
+
+- Ekspor/render video, GIF, dan urutan frame hanya bisa dihentikan lewat tombol **Batalkan** (ketuk di luar dan tombol kembali tidak membatalkan).
+- Menu layer jadi ringkas dua kolom.
+- Playhead di luar layer: tombol **Panjangkan** dan **Pindahkan** layer ke playhead. Geser dan potong grup sekarang ikut membawa isinya.
+- Impor XML Alight Motion: warna grup, kecepatan grup, efek pada objek null, Repeat Line, ukuran bentuk Pie, bayangan/bingkai yang dimatikan, glow pada layer berefek, dan bingkai stiker PNG mengikuti bentuk gambar.
+- Ekspor XML kini menyimpan parameter bentuk AM (jari-jari, sudut, dan lain-lain).
+- Preset yang sudah terlanjur diimpor perlu **diimpor ulang** dari XML aslinya supaya mendapat perbaikan impor.
+- versionName `0.5.34 beta`, versionCode `534`.
 
 ## Yang baru di v0.5.33
 - **Pinggiran seperti kaca pecah** diperbaiki: efek geser/gelombang/buram pada layer **Lift** (salin latar) sekarang memakai piksel tepi, bukan menyisakan celah yang memperlihatkan gambar di bawahnya.

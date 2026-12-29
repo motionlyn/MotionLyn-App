@@ -68,6 +68,39 @@ function drawBorder(ctx, L) {
   ctx.lineWidth = b.w * 2; ctx.strokeStyle = rgbaOf(b.c || '#ffffff', b.a); ctx.lineJoin = 'miter'; ctx.stroke(p);
   ctx.restore();
 }
+/** foto berlatar tembus pandang (stiker PNG): bingkai luar AM mengikuti bentuk gambarnya, bukan kotaknya */
+const alphaSeen = new WeakMap(), outlines = new WeakMap();
+function seeThrough(im) {
+  let v = alphaSeen.get(im);
+  if (v === undefined) {
+    v = false;
+    try { const c = mkCv(); c.width = c.height = 48; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, 48, 48); const d = x.getImageData(0, 0, 48, 48).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 128) n++; v = n > 20; } catch (e) { /* kanvas ternoda: pakai kotak */ }
+    alphaSeen.set(im, v);
+  }
+  return v;
+}
+function alphaOutline(ctx, L) {
+  const b = L.border; if (L.type !== 'image' || b.dir === 'inside' || L.paint) return false;
+  const im = ML.media.image(L); if (!im || !seeThrough(im)) return false;
+  const bw = Math.abs(L.bw), bh = Math.abs(L.bh); if (!(bw > 0 && bh > 0)) return false;
+  const W = bw + 2 * b.w, H = bh + 2 * b.w, k = Math.min(2, 900 / Math.max(W, H));
+  const fr = L.frame ? L.frame.w + 'x' + L.frame.h : '', key = [b.w.toFixed(2), b.c, b.a, bw.toFixed(1), bh.toFixed(1), L.mfit, fr].join('|');
+  let c = outlines.get(L);
+  if (!c || c.key !== key || c.im !== im) {
+    const cw = Math.max(2, Math.ceil(W * k)), ch = Math.max(2, Math.ceil(H * k));
+    const base = mkCv(); base.width = cw; base.height = ch;
+    const x = base.getContext('2d'); x.setTransform(k, 0, 0, k, cw / 2, ch / 2);
+    if (L.frame) { x.beginPath(); x.rect(-L.frame.w / 2, -L.frame.h / 2, L.frame.w, L.frame.h); x.clip(); }
+    placeMedia(x, L, im, im.naturalWidth || im.width, im.naturalHeight || im.height);
+    const cv = mkCv(); cv.width = cw; cv.height = ch;
+    const o = cv.getContext('2d'), r = b.w * k;
+    for (let ring = 1; ring >= .5; ring -= .5) for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; o.drawImage(base, Math.cos(a) * r * ring, Math.sin(a) * r * ring); }
+    o.globalCompositeOperation = 'source-in'; o.fillStyle = rgbaOf(b.c || '#ffffff', b.a); o.fillRect(0, 0, cw, ch);
+    c = { key, im, cv, w: cw / k, h: ch / k }; outlines.set(L, c);
+  }
+  ctx.save(); ctx.scale(Math.sign(L.bw) || 1, Math.sign(L.bh) || 1); ctx.drawImage(c.cv, -c.w / 2, -c.h / 2, c.w, c.h); ctx.restore();
+  return true;
+}
 const hasBorder = L => !!(L.border && L.border.w > 0 && (L.type === 'shape' && !L.glb && !L.ph3 || L.type === 'image' || L.type === 'video' || L.type === 'group'));
 
 const textCache = new WeakMap();
@@ -246,6 +279,7 @@ ML.Renderer = class {
     if (op <= 0) return;
     const blend = BLEND[L.blend] || 'source-over';
 
+    const sdFx = chain.length && L.shadow && L.shadow.on ? L.shadow : null; // ada efek: bayangan/glow dipasang pada HASIL efek (seperti AM), bukan sebelum efek
     const renderAt = (tt, out, alpha, mode) => {
       const ltt = tt - L.start, adj = propFx.length ? ML.xmlAdj(propFx, L, ltt, proj, tt) : null;
       ML.fxAdj = adj; ML.fxCtx = { L, proj, tt };
@@ -255,7 +289,7 @@ ML.Renderer = class {
         else {
           const lc = this.lc.getContext('2d');
           lc.setTransform(1, 0, 0, 1, 0, 0); lc.globalAlpha = 1; lc.globalCompositeOperation = 'source-over'; lc.clearRect(0, 0, W, H);
-          this.content(lc, proj, L, ltt, s);
+          this.content(lc, proj, L, ltt, s, false, false, !!sdFx);
           const run = chain.slice(); let pre = []; // v0.5.18: efek sebelum Tiles/Ubin dijalankan di ruang-layer (seperti AM), jadi ubin menutup layar walau layer berputar / keluar kanvas
           if (!L.k3 && run.length > 1) { const j = run.findIndex(e => inLayerSpace(e.type, L, proj)); if (j > 0 && !run.slice(0, j).some(e => ML.FXDEF[e.type].needsBg)) pre = run.splice(0, j); } // efek yang membaca latar (Lift) tetap di ruang layar
           const passes = run.map(e => ({ type: e.type, vals: this.vals(e, ltt) }));
@@ -268,11 +302,18 @@ ML.Renderer = class {
             const oc = this.oc || (this.oc = mkCv()), ow = W + 2 * pad[0], oh = H + 2 * pad[1];
             if (oc.width !== ow || oc.height !== oh) { oc.width = ow; oc.height = oh; }
             const o = oc.getContext('2d'); o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, ow, oh);
-            o.translate(pad[0], pad[1]); this.content(o, proj, L, ltt, s);
+            o.translate(pad[0], pad[1]); this.content(o, proj, L, ltt, s, false, false, !!sdFx);
             geo.T = [geo.T[0] + pad[0], geo.T[1] + pad[1]]; geo.pad = pad;
             if (geo.lsT) geo.lsT = [geo.lsT[0] + pad[0], geo.lsT[1] + pad[1]];
-            out.drawImage(this.fx.run(oc, null, passes, ltt, geo), -pad[0], -pad[1]);
-          } else out.drawImage(this.fx.run(this.lc, target, passes, ltt, geo), 0, 0);
+            const res = this.fx.run(oc, null, passes, ltt, geo);
+            if (sdFx) shadowOf(out, sdFx, s);
+            out.drawImage(res, -pad[0], -pad[1]);
+          } else {
+            const res = this.fx.run(this.lc, target, passes, ltt, geo);
+            if (sdFx) shadowOf(out, sdFx, s);
+            out.drawImage(res, 0, 0);
+          }
+          if (sdFx) { out.shadowColor = 'transparent'; out.shadowBlur = out.shadowOffsetX = out.shadowOffsetY = 0; }
         }
       } finally { ML.fxAdj = null; ML.fxCtx = null; }
       out.globalAlpha = 1; out.globalCompositeOperation = 'source-over';
@@ -325,6 +366,11 @@ ML.Renderer = class {
     const sub = { w: iw, h: ih, fps: proj.fps, dur: proj.dur, bg: 'transparent', layers: kids, isGroup: true };
     const r = this.sr || (this.sr = new ML.Renderer(this.fx)), sa = ML.fxAdj, sc = ML.fxCtx;
     try { r.render(cv, sub, tt, { maxSamples: this.maxSamples, rootGid: L.id }); } finally { ML.fxAdj = sa; ML.fxCtx = sc; }
+    if (L.gfill) { // warna isi grup: hanya bentuk (alfa) isi yang dipakai
+      let col = L.gfill, al = L.gfillA == null ? 1 : L.gfillA;
+      if (L.p.fcr) { const [cr, cg, cb, ca] = ML.FILL_KEYS.map(k => Math.round(Math.max(0, Math.min(255, ML.evalAnim(L.p[k], tt - L.start))))); col = 'rgb(' + cr + ',' + cg + ',' + cb + ')'; al = ca / 255; }
+      const x = cv.getContext('2d'); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.globalAlpha = al; x.fillStyle = col; x.fillRect(0, 0, cw, ch); x.restore();
+    }
     return cv;
   }
 
@@ -364,8 +410,31 @@ ML.Renderer = class {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(oc, 0, 0); ctx.restore();
   }
 
-  content(ctx, proj, L, lt, s, raw) {
+  /** Repeat Line AM: salinan layer berjajar sepanjang garis; sudut/skala/alfa berubah bertahap. Salinan pertama paling atas. */
+  copiesOf(L, lt) {
+    const e = L.fx && L.fx.find(x => x.type === 'repeatline' && x.on !== false); if (!e) return null;
+    const v = (k, d) => e.p[k] ? ML.evalAnim(e.p[k], lt) : d, n = Math.max(1, Math.min(60, Math.round(v('count', 5))));
+    const a0 = v('start', 0), a1 = v('end', 1), ph = v('phase', 0), inv = v('invert', 0) > .5, out = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const u = n > 1 ? i / (n - 1) : 0; let f = a1 - a0 > 1e-4 ? ML.clamp((u - a0 - ph) / (a1 - a0), 0, 1) : (u >= a0 + ph ? 1 : 0); if (inv) f = 1 - f;
+      out.push({ dx: v('position_x', 500) * u + v('offset_x', 0) * f, dy: v('position_y', 0) * u + v('offset_y', 0) * f, rot: v('angle', 0) * f * Math.PI / 180, sc: 1 + (v('scale', 1) - 1) * f, al: ML.clamp(1 + (v('alpha', 1) - 1) * f, 0, 1) });
+    }
+    return out;
+  }
+
+  content(ctx, proj, L, lt, s, raw, one, noShadow) {
     const g = ML.geom(L, L.start + lt);
+    const many = !raw && !one && !(g.rx3 || g.ry3) && !L.k3 && this.copiesOf(L, lt);
+    if (many) {
+      for (const c of many) {
+        if (c.al <= 0 || Math.abs(c.sc) < 1e-3) continue;
+        ctx.save(); ctx.globalAlpha *= c.al;
+        ctx.translate((g.x + c.dx) * s, (g.y + c.dy) * s); ctx.rotate(c.rot); ctx.scale(c.sc, c.sc); ctx.translate(-g.x * s, -g.y * s);
+        this.content(ctx, proj, L, lt, s, false, true, noShadow);
+        ctx.restore();
+      }
+      return;
+    }
     if (!raw && (g.rx3 || g.ry3) && !L.k3) { this.content3d(ctx, proj, L, lt, s, g); return; }
     ctx.save();
     if (!raw) {
@@ -375,7 +444,7 @@ ML.Renderer = class {
       if (g.ax || g.ay) ctx.translate(-g.ax, -g.ay);
     }
     ctx.imageSmoothingQuality = 'medium';
-    const sd = raw ? null : L.shadow;
+    const sd = raw || noShadow ? null : L.shadow;
     if (sd && sd.on) shadowOf(ctx, sd, s);
     const draw = () => {
     if (L.ph3) { const c = ML.photo3dCanvas(L, lt); if (c) ctx.drawImage(c, -L.bw / 2, -L.bh / 2, L.bw, L.bh); }
@@ -409,7 +478,7 @@ ML.Renderer = class {
     };
     const bd = hasBorder(L);
     const noSd = () => { ctx.shadowColor = 'transparent'; ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0; };
-    if (bd && L.border.dir !== 'inside') { drawBorder(ctx, L); noSd(); } // bingkai luar dulu: dia yang membawa bayangan
+    if (bd && L.border.dir !== 'inside') { if (!alphaOutline(ctx, L)) drawBorder(ctx, L); noSd(); } // bingkai luar dulu: dia yang membawa bayangan
     ctx.save();
     draw();
     ctx.restore();

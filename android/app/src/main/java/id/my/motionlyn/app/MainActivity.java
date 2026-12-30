@@ -325,6 +325,9 @@ public class MainActivity extends Activity {
 
     /** Jembatan simpan file untuk ML.saveBlob: nama file dari JS dipakai apa adanya (MotionLynV-..., MotionLynML-..., dst). */
     private class NativeSave {
+        /** Varian APK yang terpasang (universal/64bit/32bit/lollipop), dipakai pengecek update. */
+        @JavascriptInterface public String variant() { return getString(R.string.ml_variant); }
+
         @JavascriptInterface public String saveBegin(String name, String mime) {
             try { openSave(name, mime); return "ok"; }
             catch (Exception e) { return "error: " + e; }

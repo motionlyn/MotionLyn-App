@@ -13,7 +13,7 @@ ML.Editor = function (proj) {
   const h = ML.h, I = ML.icon, P = ML.player, clamp = ML.clamp;
   P.init(proj); proj.layers.forEach(ML.ensureLayer);
   const rend = new ML.Renderer();
-  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', center: ML.lsGet('ml.center') !== '0', pvH: 0, pvMode: ML.lsGet('ml.pvmode') === 'normal' ? 'normal' : 'edit', desk: ML.uiMode() === 'desk', kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
+  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', center: ML.lsGet('ml.center') !== '0', centerShow: ML.lsGet('ml.centershow') !== '0', pvH: 0, pvMode: ML.lsGet('ml.pvmode') === 'normal' ? 'normal' : 'edit', desk: ML.uiMode() === 'desk', kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
   const undo = [], redo = []; let lastKey = null, lastTime = 0, dirty = false, saveT = 0, updT = 0;
   const sel = () => proj.layers.find(l => l.id === ST.sel) || null;
   const eps = () => 0.5 / proj.fps;
@@ -89,7 +89,7 @@ ML.Editor = function (proj) {
   function startPre(rec) {
     stopPre(true); P.pause();
     if (ST.panel) PN.closePanel(); if (ST.mm) multiMode(false); while (ST.grp) exitGroup();
-    ST.sel = null; ST.kf = null; ST.guide = null;
+    ST.sel = null; ST.kf = null; ST.guide = null; ST.drag = false;
     const url = URL.createObjectURL(rec.blob), vid = h('video', { class: 'pv-vid', playsinline: '', preload: 'auto' });
     ST.pre = { rec, url, vid }; vid.onloadedmetadata = () => P.extSeek(); vid.onerror = () => { ML.toast('Video hasil render tidak bisa diputar'); stopPre(); };
     P.pauseAll(); P.ext = vid; vid.src = url; box.append(vid); box.classList.add('pre');
@@ -175,16 +175,17 @@ ML.Editor = function (proj) {
     const frame = (L, handle) => {
       const q = ML.geom(L, t), hw = q.w * q.sx * k / 2, hh = q.h * q.sy * k / 2; // posisi bingkai di dalam area preview
       g.save(); g.scale(dpr, dpr); g.translate(ox + q.x * k, oy + q.y * k); g.rotate(q.rot);
-      g.strokeStyle = L.locked ? '#ff7a45' : '#ff3fb0'; g.lineWidth = 2; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
-      if (handle && !L.locked) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 9, 0, Math.PI * 2); g.fill(); g.stroke(); }
+      g.strokeStyle = L.locked ? '#ff7a45' : '#ff3fb0'; g.lineWidth = 1; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
+      if (handle && !L.locked) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 8, 0, Math.PI * 2); g.fill(); g.stroke(); }
       g.restore();
     };
-    if (ST.center && !P.playing && !ST.pre) { // garis + di tengah komposisi; menyala saat layer menempel
+    // garis + di tengah komposisi: selalu tampil (bila diaktifkan) atau hanya saat layer digeser; menyala saat menempel
+    if (!P.playing && !ST.pre && (ST.centerShow || (ST.drag && ST.center))) {
       const W = box.clientWidth, H = box.clientHeight, hit = ST.guide || {};
       const line = (x0, y0, x1, y1, on) => {
         g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1);
-        g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.stroke();
-        g.strokeStyle = on ? '#3df5c0' : 'rgba(255,255,255,.55)'; g.lineWidth = on ? 2 : 1; g.stroke();
+        g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5; g.stroke(); // bayangan tipis agar terlihat di latar terang
+        g.strokeStyle = on ? '#3df5c0' : 'rgba(255,255,255,.6)'; g.lineWidth = on ? 1 : .6; g.stroke();
       };
       g.save(); g.scale(dpr, dpr); g.translate(ox, oy);
       line(W / 2, 0, W / 2, H, hit.x); line(0, H / 2, W, H / 2, hit.y);
@@ -241,7 +242,7 @@ ML.Editor = function (proj) {
       cp('handle' + L.id); setProp(L, 'sx', pm.sx * f); setProp(L, 'sy', pm.sy * f); setProp(L, 'rot', pm.rot + da * 180 / Math.PI); changed(); refreshPanel();
     } else if (pm.mode === 'move') {
       let dx = c.x - pm.c0.x, dy = c.y - pm.c0.y;
-      if (!pm.moved && Math.hypot(dx, dy) * c.k < 4) return; pm.moved = true;
+      if (!pm.moved && Math.hypot(dx, dy) * c.k < 4) return; pm.moved = true; ST.drag = true;
       if (ST.center) { // magnet: tengah layer menempel ke garis tengah bila jaraknya < 8 px layar
         const thr = 8 / c.k, hx = Math.abs(pm.mx + dx - vw() / 2) < thr, hy = Math.abs(pm.my + dy - vh() / 2) < thr;
         if (hx) dx = vw() / 2 - pm.mx; if (hy) dy = vh() / 2 - pm.my; ST.guide = { x: hx, y: hy };
@@ -255,7 +256,7 @@ ML.Editor = function (proj) {
     if (pm && pm.mode === 'empty' && !pm.moved && ptrs.size === 0) select(null);
     if (pm && pm.mode === 'locked') ML.toast('Layer terkunci');
     if (ptrs.size === 0) pm = null; else if (pm && pm.mode === 'pinch') pm = null;
-    if (ST.guide) { ST.guide = null; if (!P.playing) draw(); }
+    if (!ptrs.size && (ST.guide || ST.drag)) { ST.guide = null; ST.drag = false; if (!P.playing) draw(); }
   };
   ov.addEventListener('pointerup', pvUp); ov.addEventListener('pointercancel', pvUp);
 
@@ -869,7 +870,8 @@ ML.Editor = function (proj) {
         PN.sec('Kualitas preview (makin rendah makin lancar)'), PN.toggleChips(ML.PREVIEW_Q.map(([v, l]) => [v, l]), () => ML.previewMax(), v => { ML.lsSet('ml.pv', v); layoutPv(); }),
         PN.sec('Kualitas preview audio (makin rendah makin stabil, suara tidak putus-putus)'), PN.toggleChips(ML.AUDIO_Q.map(([v, l]) => [v, l]), () => ML.audioQ(), v => { if (v === ML.audioQ()) return; ML.lsSet('ml.aq', v); ML.audio.reset(); ML.toast('Preview audio: ' + ML.AUDIO_Q.find(q => q[0] === v)[1] + ' (ekspor tetap kualitas penuh). Tekan putar lagi.', 3200); }),
         PN.sec('Tampilan editor'), PN.toggleChips([['mobile', 'Mobile'], ['desk', 'Desktop']], () => ML.uiMode(), v => ML.setUi(v)),
-        PN.sec('Garis tengah (+) & magnet di preview'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.center, v => { ST.center = v; ML.lsSet('ml.center', v ? '1' : '0'); draw(); }),
+        PN.sec('Magnet ke tengah di preview'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.center, v => { ST.center = v; ML.lsSet('ml.center', v ? '1' : '0'); draw(); }),
+        PN.sec('Garis tengah (+)'), PN.toggleChips([[true, 'Selalu tampil'], [false, 'Hanya saat digeser']], () => ST.centerShow, v => { ST.centerShow = v; ML.lsSet('ml.centershow', v ? '1' : '0'); draw(); }),
         PN.sec('Snap (magnet) ke playhead, penanda, dan tepi layer'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.snap, v => { ST.snap = v; ML.lsSet('ml.snap', v ? '1' : '0'); }),
         h('button', { class: 'row-btn', html: I('flag') + 'Daftar penanda', onclick: () => { close(); markersSheet(); } }),
         formatBlock(close), h('p', { class: 'dlg-text', text: 'Sekarang: ' + proj.w + ' × ' + proj.h + ' • ' + proj.fps + ' fps • rasio ' + proj.ratio + ' • durasi ' + ML.fmt(P.dur(), proj.fps) }));

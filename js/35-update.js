@@ -8,6 +8,13 @@
   const AWAY_MS = 30000; // kembali ke aplikasi setelah ditinggal selama ini dianggap "masuk" lagi (bukan sekadar memilih file)
   const num = v => { const m = String(v).match(/(\d+)\.(\d+)\.(\d+)/); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
   let busy = false, hiddenAt = 0;
+  // Varian APK terpasang: universal / 64bit / 32bit / lollipop (APK lama belum punya label -> universal)
+  const VARIANT = (() => { try { return String(window.MotionLynNative.variant() || 'universal'); } catch (e) { return 'universal'; } })();
+  function pick(assets) {
+    const apks = (assets || []).filter(a => /\.apk$/i.test(a.name));
+    const by = v => apks.find(a => a.name.toLowerCase().endsWith('-' + v + '.apk'));
+    return by(VARIANT) || by('universal') || apks[0];
+  }
 
   async function latest() {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
@@ -16,8 +23,8 @@
       if (!r.ok) return null;
       let best = null;
       for (const rel of await r.json()) {
-        const apk = !rel.draft && (rel.assets || []).find(a => /\.apk$/i.test(a.name));
-        if (apk && (!best || num(rel.tag_name) > num(best.tag))) best = { tag: rel.tag_name, url: apk.browser_download_url };
+        const apk = !rel.draft && pick(rel.assets);
+        if (apk && (!best || num(rel.tag_name) > num(best.tag))) best = { tag: rel.tag_name, url: apk.browser_download_url, name: apk.name };
       }
       return best;
     } finally { clearTimeout(to); }
@@ -31,7 +38,7 @@
       if (!u || num(u.tag) <= num(ML.VERSION)) return;
       const ok = await ML.dialog({
         title: 'Update tersedia',
-        text: 'MotionLyn ' + u.tag.replace(/^v/, '').replace('-', ' ') + ' sudah keluar (kamu pakai ' + ML.VERSION + '). Ketuk Update, tunggu unduhan selesai, lalu buka file APK-nya untuk memasang. Proyek kamu tetap ada.',
+        text: 'MotionLyn ' + u.tag.replace(/^v/, '').replace('-', ' ') + ' sudah keluar (kamu pakai ' + ML.VERSION + ', varian ' + VARIANT + '). Yang diunduh: ' + u.name + '. Ketuk Update, tunggu unduhan selesai, lalu buka file APK-nya untuk memasang. Proyek kamu tetap ada.',
         ok: 'Update', cancel: 'Nanti'
       });
       if (ok) location.href = u.url; // tautan luar: MainActivity membukanya di browser HP

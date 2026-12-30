@@ -12,8 +12,17 @@ android {
         applicationId "id.my.motionlyn.app"
         minSdk 21 // Android 5.0; tanpa kode native, satu APK untuk 32-bit & 64-bit
         targetSdk 34
-        versionCode 538
-        versionName "0.5.38 beta"
+        versionCode 539
+        versionName "0.5.39 beta"
+    }
+
+    // Isi aplikasinya sama; bedanya hanya label varian, supaya notifikasi update menawarkan unduhan yang sesuai
+    flavorDimensions "perangkat"
+    productFlavors {
+        universal { dimension "perangkat"; resValue "string", "ml_variant", "universal" }
+        bit64 { dimension "perangkat"; resValue "string", "ml_variant", "64bit" }
+        bit32 { dimension "perangkat"; resValue "string", "ml_variant", "32bit" }
+        lollipop { dimension "perangkat"; resValue "string", "ml_variant", "lollipop" }
     }
 
     signingConfigs {

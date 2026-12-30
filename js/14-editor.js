@@ -13,7 +13,7 @@ ML.Editor = function (proj) {
   const h = ML.h, I = ML.icon, P = ML.player, clamp = ML.clamp;
   P.init(proj); proj.layers.forEach(ML.ensureLayer);
   const rend = new ML.Renderer();
-  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', pvH: 0, pvMode: ML.lsGet('ml.pvmode') === 'normal' ? 'normal' : 'edit', desk: ML.uiMode() === 'desk', kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
+  const ST = { sel: null, pps: 90, panel: null, snap: ML.lsGet('ml.snap') !== '0', center: ML.lsGet('ml.center') !== '0', pvH: 0, pvMode: ML.lsGet('ml.pvmode') === 'normal' ? 'normal' : 'edit', desk: ML.uiMode() === 'desk', kf: null, link: true, openFx: new Set(), grp: null, mm: false, multi: [] };
   const undo = [], redo = []; let lastKey = null, lastTime = 0, dirty = false, saveT = 0, updT = 0;
   const sel = () => proj.layers.find(l => l.id === ST.sel) || null;
   const eps = () => 0.5 / proj.fps;
@@ -135,6 +135,17 @@ ML.Editor = function (proj) {
       if (handle && !L.locked) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 9, 0, Math.PI * 2); g.fill(); g.stroke(); }
       g.restore();
     };
+    if (ST.center && !P.playing) { // garis + di tengah komposisi; menyala saat layer menempel
+      const W = box.clientWidth, H = box.clientHeight, hit = ST.guide || {};
+      const line = (x0, y0, x1, y1, on) => {
+        g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1);
+        g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 3; g.stroke();
+        g.strokeStyle = on ? '#3df5c0' : 'rgba(255,255,255,.55)'; g.lineWidth = on ? 2 : 1; g.stroke();
+      };
+      g.save(); g.scale(dpr, dpr); g.translate(ox, oy);
+      line(W / 2, 0, W / 2, H, hit.x); line(0, H / 2, W, H / 2, hit.y);
+      g.restore();
+    }
     if (ST.mm) { /* v3.87: mode pilih banyak layer -> tiap layer terpilih punya garis media (bingkai) pink, tanpa pegangan */
       for (const id of ST.multi) { const M = proj.layers.find(l => l.id === id); if (M && M.type !== 'audio' && !M.hidden && inRange(M, t)) frame(M, false); }
       return;
@@ -168,7 +179,8 @@ ML.Editor = function (proj) {
       if (target.id !== ST.sel) select(target.id);
       const g = ML.geom(target, P.t);
       const raw = k => ML.evalAnim(target.p[k], clamp(P.t - target.start, 0, target.dur));
-      pm = { mode: target.locked ? 'locked' : 'move', c0: c, x: target.parent ? raw('x') : g.x, y: target.parent ? raw('y') : g.y, moved: false, L: target };
+      const ax = (g.ax || 0) * g.sx, ay = (g.ay || 0) * g.sy, cs = Math.cos(g.rot), sn = Math.sin(g.rot); // titik tengah tampak (memperhitungkan titik jangkar)
+      pm = { mode: target.locked ? 'locked' : 'move', c0: c, x: target.parent ? raw('x') : g.x, y: target.parent ? raw('y') : g.y, mx: g.x - (ax * cs - ay * sn), my: g.y - (ax * sn + ay * cs), moved: false, L: target };
     } else pm = { mode: 'empty', c0: c, moved: false };
   });
   ov.addEventListener('pointermove', e => {
@@ -183,8 +195,12 @@ ML.Editor = function (proj) {
       const f = (Math.hypot(c.x - pm.cx, c.y - pm.cy) || 1) / pm.r0, da = Math.atan2(c.y - pm.cy, c.x - pm.cx) - pm.a0;
       cp('handle' + L.id); setProp(L, 'sx', pm.sx * f); setProp(L, 'sy', pm.sy * f); setProp(L, 'rot', pm.rot + da * 180 / Math.PI); changed(); refreshPanel();
     } else if (pm.mode === 'move') {
-      const dx = c.x - pm.c0.x, dy = c.y - pm.c0.y;
+      let dx = c.x - pm.c0.x, dy = c.y - pm.c0.y;
       if (!pm.moved && Math.hypot(dx, dy) * c.k < 4) return; pm.moved = true;
+      if (ST.center) { // magnet: tengah layer menempel ke garis tengah bila jaraknya < 8 px layar
+        const thr = 8 / c.k, hx = Math.abs(pm.mx + dx - vw() / 2) < thr, hy = Math.abs(pm.my + dy - vh() / 2) < thr;
+        if (hx) dx = vw() / 2 - pm.mx; if (hy) dy = vh() / 2 - pm.my; ST.guide = { x: hx, y: hy };
+      }
       const d = pm.L.parent ? ML.parentDelta(pm.L, P.t, dx, dy) : { x: dx, y: dy };
       cp('move' + pm.L.id); setProp(pm.L, 'x', pm.x + d.x); setProp(pm.L, 'y', pm.y + d.y); changed(); refreshPanel();
     } else if (pm.mode === 'empty' && Math.hypot(c.x - pm.c0.x, c.y - pm.c0.y) * c.k > 4) pm.moved = true;
@@ -194,6 +210,7 @@ ML.Editor = function (proj) {
     if (pm && pm.mode === 'empty' && !pm.moved && ptrs.size === 0) select(null);
     if (pm && pm.mode === 'locked') ML.toast('Layer terkunci');
     if (ptrs.size === 0) pm = null; else if (pm && pm.mode === 'pinch') pm = null;
+    if (ST.guide) { ST.guide = null; if (!P.playing) draw(); }
   };
   ov.addEventListener('pointerup', pvUp); ov.addEventListener('pointercancel', pvUp);
 
@@ -803,6 +820,7 @@ ML.Editor = function (proj) {
         PN.sec('Kualitas preview (makin rendah makin lancar)'), PN.toggleChips(ML.PREVIEW_Q.map(([v, l]) => [v, l]), () => ML.previewMax(), v => { ML.lsSet('ml.pv', v); layoutPv(); }),
         PN.sec('Kualitas preview audio (makin rendah makin stabil, suara tidak putus-putus)'), PN.toggleChips(ML.AUDIO_Q.map(([v, l]) => [v, l]), () => ML.audioQ(), v => { if (v === ML.audioQ()) return; ML.lsSet('ml.aq', v); ML.audio.reset(); ML.toast('Preview audio: ' + ML.AUDIO_Q.find(q => q[0] === v)[1] + ' (ekspor tetap kualitas penuh). Tekan putar lagi.', 3200); }),
         PN.sec('Tampilan editor'), PN.toggleChips([['mobile', 'Mobile'], ['desk', 'Desktop']], () => ML.uiMode(), v => ML.setUi(v)),
+        PN.sec('Garis tengah (+) & magnet di preview'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.center, v => { ST.center = v; ML.lsSet('ml.center', v ? '1' : '0'); draw(); }),
         PN.sec('Snap (magnet) ke playhead, penanda, dan tepi layer'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.snap, v => { ST.snap = v; ML.lsSet('ml.snap', v ? '1' : '0'); }),
         h('button', { class: 'row-btn', html: I('flag') + 'Daftar penanda', onclick: () => { close(); markersSheet(); } }),
         formatBlock(close), h('p', { class: 'dlg-text', text: 'Sekarang: ' + proj.w + ' × ' + proj.h + ' • ' + proj.fps + ' fps • rasio ' + proj.ratio + ' • durasi ' + ML.fmt(P.dur(), proj.fps) }));

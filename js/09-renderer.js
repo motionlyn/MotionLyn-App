@@ -195,6 +195,7 @@ ML.Renderer = class {
   render(target, proj, t, opts = {}) {
     const W = target.width, H = target.height, s = W / proj.w;
     this.size(W, H); this.maxSamples = opts.maxSamples || 6;
+    if (!opts.sub) this.cap = opts.draft && !ML.exporting ? Math.max(360, Math.round(Math.max(W, H) * 1.5)) : 2048; // sisi terpanjang buffer grup
     const ctx = target.getContext('2d');
     if (!opts.rootGid) ML.renderProj = proj; // pencarian induk (parent) untuk proyek yang bukan milik pemutar
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -246,7 +247,7 @@ ML.Renderer = class {
     const g = ML.geom(L, L.start + lt), bw = Math.abs(L.bw || 0), bh = Math.abs(L.bh || 0);
     if (!(bw > 0 && bh > 0) || g.rx3 || g.ry3) return;
     const zoom = Math.max(1, +(vals && vals.scale) || 1);
-    const q = Math.min(4, 2048 / Math.max(bw, bh), Math.max(.2, s * Math.max(Math.abs(g.sx), Math.abs(g.sy)) * zoom)), cw = Math.max(2, Math.ceil(bw * q)), ch = Math.max(2, Math.ceil(bh * q));
+    const q = Math.min(4, (this.cap || 2048) / Math.max(bw, bh), Math.max(.2, s * Math.max(Math.abs(g.sx), Math.abs(g.sy)) * zoom)), cw = Math.max(2, Math.ceil(bw * q)), ch = Math.max(2, Math.ceil(bh * q));
     const cv = this.lsc || (this.lsc = mkCv()); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     const tx = cv.getContext('2d'); tx.setTransform(1, 0, 0, 1, 0, 0); tx.globalAlpha = 1; tx.globalCompositeOperation = 'source-over'; tx.clearRect(0, 0, cw, ch);
     tx.setTransform(cw / bw, 0, 0, ch / bh, cw / 2, ch / 2);
@@ -359,13 +360,13 @@ ML.Renderer = class {
     ids.delete(L.id);
     const kids = proj.layers.filter(k => ids.has(k.id)), iw = Math.max(1, L.bw || 1), ih = Math.max(1, L.bh || 1);
     if (!kids.length) return null;
-    const q = Math.min(2, Math.max(0.1, s * Math.max(Math.abs(g.sx || 1), Math.abs(g.sy || 1))), 2048 / Math.max(iw, ih));
+    const q = Math.min(2, Math.max(0.1, s * Math.max(Math.abs(g.sx || 1), Math.abs(g.sy || 1))), (this.cap || 2048) / Math.max(iw, ih));
     const cw = Math.max(2, Math.round(iw * q)), ch = Math.max(2, Math.round(ih * q));
     const gm = this.gcv || (this.gcv = new WeakMap()); let cv = gm.get(L); if (!cv) { cv = mkCv(); gm.set(L, cv); }
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     const sub = { w: iw, h: ih, fps: proj.fps, dur: proj.dur, bg: 'transparent', layers: kids, isGroup: true };
     const r = this.sr || (this.sr = new ML.Renderer(this.fx)), sa = ML.fxAdj, sc = ML.fxCtx;
-    try { r.render(cv, sub, tt, { maxSamples: this.maxSamples, rootGid: L.id }); } finally { ML.fxAdj = sa; ML.fxCtx = sc; }
+    r.cap = this.cap; try { r.render(cv, sub, tt, { maxSamples: this.maxSamples, rootGid: L.id, sub: true }); } finally { ML.fxAdj = sa; ML.fxCtx = sc; }
     if (L.gfill) { // warna isi grup: hanya bentuk (alfa) isi yang dipakai
       let col = L.gfill, al = L.gfillA == null ? 1 : L.gfillA;
       if (L.p.fcr) { const [cr, cg, cb, ca] = ML.FILL_KEYS.map(k => Math.round(Math.max(0, Math.min(255, ML.evalAnim(L.p[k], tt - L.start))))); col = 'rgb(' + cr + ',' + cg + ',' + cb + ')'; al = ca / 255; }
@@ -410,13 +411,15 @@ ML.Renderer = class {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(oc, 0, 0); ctx.restore();
   }
 
-  /** Repeat Line AM: salinan layer berjajar sepanjang garis; sudut/skala/alfa berubah bertahap. Salinan pertama paling atas. */
+  /** Repeat Line AM: salinan layer berjajar sepanjang garis; sudut/skala/alfa berubah bertahap. Salinan terakhir paling atas. */
   copiesOf(L, lt) {
     const e = L.fx && L.fx.find(x => x.type === 'repeatline' && x.on !== false); if (!e) return null;
     const v = (k, d) => e.p[k] ? ML.evalAnim(e.p[k], lt) : d, n = Math.max(1, Math.min(60, Math.round(v('count', 5))));
     const a0 = v('start', 0), a1 = v('end', 1), ph = v('phase', 0), inv = v('invert', 0) > .5, out = [];
-    for (let i = n - 1; i >= 0; i--) {
-      const u = n > 1 ? i / (n - 1) : 0; let f = a1 - a0 > 1e-4 ? ML.clamp((u - a0 - ph) / (a1 - a0), 0, 1) : (u >= a0 + ph ? 1 : 0); if (inv) f = 1 - f;
+    /* seperti AM: salinan yang perubahannya paling besar digambar PALING ATAS, dan salinan pertama pun sudah kena 1/n perubahan
+       (bingkai foto berlubang jadi lorong berputar; dulu salinan asli menutupi semuanya sehingga terlihat diam) */
+    for (let i = 0; i < n; i++) {
+      const u = n > 1 ? i / (n - 1) : 0, w = (i + 1) / n; let f = a1 - a0 > 1e-4 ? ML.clamp((w - a0 - ph) / (a1 - a0), 0, 1) : (w >= a0 + ph ? 1 : 0); if (inv) f = 1 - f;
       out.push({ dx: v('position_x', 500) * u + v('offset_x', 0) * f, dy: v('position_y', 0) * u + v('offset_y', 0) * f, rot: v('angle', 0) * f * Math.PI / 180, sc: 1 + (v('scale', 1) - 1) * f, al: ML.clamp(1 + (v('alpha', 1) - 1) * f, 0, 1) });
     }
     return out;

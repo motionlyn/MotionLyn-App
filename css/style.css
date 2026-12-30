@@ -617,6 +617,6 @@ body.desk .home-top{padding-left:max(14px,calc(50% - 450px));padding-right:max(1
 :root:not([data-density="normal"]) .popmenu.compact .pm-item{padding:8px 10px;font-size:13px}
 .popmenu.compact .pm-tags{grid-column:1/-1;gap:6px;padding:8px 6px 4px;margin-top:4px;justify-content:space-between}
 .popmenu.compact .tagbtn{width:30px;height:30px}
-.trim3{grid-column:span 3;display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:0;min-width:0}
-.tb.lbl{display:flex;height:100%;align-items:center;justify-content:center;gap:5px;font-size:12px;min-width:0;overflow:hidden;white-space:nowrap}
-.tb.lbl .ic{width:20px;height:20px;flex:none}
+.trow.r5.out{grid-template-columns:1.6fr 1.6fr 1fr 1fr}
+.tb.tbwide{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;min-width:0;overflow:hidden;white-space:nowrap}
+.tb.tbwide .ic{width:20px;height:20px;flex:none}

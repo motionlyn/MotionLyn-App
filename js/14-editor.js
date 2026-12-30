@@ -94,6 +94,11 @@ ML.Editor = function (proj) {
         row(false, 'expand', 'Preview penuh', 'Layar penuh, Pre-render, dan Pre-Export', () => ML.prv.full({ proj })));
     });
   }
+  function pvSize(draft) {
+    const sc = Math.min(1, ML.previewMax() / Math.max(vw(), vh())) * (draft ? 0.75 : 1);
+    const cw = Math.max(2, Math.round(vw() * sc)), ch = Math.max(2, Math.round(vh() * sc));
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  }
   function layoutPv() {
     const bottom = ST.desk ? 0 : (!pframe.hidden ? pframe.offsetHeight : (!tools.hidden ? tools.offsetHeight : 0));
     const pvh = clamp(ST.pvH, 110, Math.max(120, innerHeight - (top.offsetHeight || 52) - 16 - ((document.querySelector('.transport') || {}).offsetHeight || 54) - bottom - 150)); ST.pvEff = pvh;
@@ -101,15 +106,23 @@ ML.Editor = function (proj) {
     const aw = pv.clientWidth - 28, ah = pvh - 28, ar = vw() / vh(); // sisakan tepi 14px agar garis seleksi di luar bingkai kelihatan
     let w = aw, hh = w / ar; if (hh > ah) { hh = ah; w = hh * ar; }
     box.style.width = w + 'px'; box.style.height = hh + 'px';
-    const sc = Math.min(1, ML.previewMax() / Math.max(vw(), vh()));
-    const cw = Math.max(2, Math.round(vw() * sc)), ch = Math.max(2, Math.round(vh() * sc));
-    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+    pvSize(false);
     const dpr = window.devicePixelRatio || 1; ov.width = Math.max(2, Math.round(pv.clientWidth * dpr)); ov.height = Math.max(2, Math.round(pvh * dpr));
     draw(); drawRuler();
   }
+  /* Mode draf otomatis: selama preview sedang bergerak (diputar, digeser, disetel) DAN terasa berat, frame dirender lebih kecil;
+     begitu berhenti, frame yang sama digambar ulang dengan kualitas penuh. */
+  let lastDraw = 0, heavyUntil = 0, hqT = 0;
   function draw(t = P.t) {
     const dur = P.dur(), rt = Math.min(t, Math.max(0, dur - 0.001));
-    rend.render(cv, view(), rt, { maxSamples: ML.previewSamples(), rootGid: ST.grp || null, checker: !!ST.grp });
+    const t0 = performance.now(), gap = t0 - lastDraw, busy = P.playing || gap < 250; lastDraw = t0;
+    if (P.playing && gap > 60 && gap < 2500) heavyUntil = t0 + 4000;
+    const draft = busy && t0 < heavyUntil;
+    if (draft) heavyUntil = t0 + 4000; // tetap draf selama masih bergerak (tidak bolak-balik tajam/draf)
+    pvSize(draft);
+    rend.render(cv, view(), rt, { maxSamples: draft ? 2 : ML.previewSamples(), rootGid: ST.grp || null, checker: !!ST.grp, draft });
+    const t1 = performance.now(); if (t1 - t0 > 45) heavyUntil = t1 + 4000;
+    clearTimeout(hqT); if (draft) hqT = setTimeout(() => { if (!P.playing && !ML.exporting) { lastDraw = 0; draw(); } }, 280);
     drawOverlay(rt); updateTime(t);
   }
   function drawOverlay(t) {

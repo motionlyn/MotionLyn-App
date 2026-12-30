@@ -804,11 +804,11 @@ ML.Panels = function (E) {
     const tt = (ic, label, fn, dis) => h('button', { class: 'tt' + (dis ? ' dis' : ''), html: I(ic) + '<span>' + label + '</span>', onclick: dis ? () => ML.toast(dis) : fn });
     const timed = L.type === 'video' || L.type === 'audio';
     const zone = ST.toolZone = E.zoneOf(L, E.P.t); // di dalam layer: pangkas/potong; di luar: panjangkan atau pindahkan ke playhead
-    const lb = (ic, text, title, fn) => h('button', { class: 'tb lbl', title, 'aria-label': title, html: I(ic) + '<span>' + text + '</span>', onclick: fn });
+    const lb = (ic, text, title, fn) => h('button', { class: 'tb tbwide', title, 'aria-label': title, html: I(ic) + '<span>' + text + '</span>', onclick: fn });
     const cut = zone === 'inside'
       ? [tb('trimL', 'Pangkas bagian kiri sampai playhead', E.trimStart), tb('scissors', 'Potong di playhead', E.splitSel), tb('trimR', 'Pangkas bagian kanan dari playhead', E.trimEnd)]
-      : h('div', { class: 'trim3' }, lb(zone === 'after' ? 'extR' : 'extL', 'Panjangkan', 'Panjangkan layer sampai playhead', E.extendToHead), lb(zone === 'after' ? 'movR' : 'movL', 'Pindahkan', 'Pindahkan layer ke playhead', E.moveToHead));
-    host.append(h('div', { class: 'trow r5' },
+      : [lb(zone === 'after' ? 'extR' : 'extL', 'Panjangkan', 'Panjangkan layer sampai playhead', E.extendToHead), lb(zone === 'after' ? 'movR' : 'movL', 'Pindahkan', 'Pindahkan layer ke playhead', E.moveToHead)];
+    host.append(h('div', { class: 'trow ' + (zone === 'inside' ? 'r5' : 'r5 out') },
       cut,
       tb(L.locked ? 'unlock' : 'lock', L.locked ? 'Buka kunci' : 'Kunci layer', E.toggleLock, L.locked),
       timed ? tb(L.muted ? 'mute' : 'volume', L.muted ? 'Bunyikan' : 'Bisukan', E.toggleMute, L.muted) : tb(L.hidden ? 'eyeoff' : 'eye', L.hidden ? 'Tampilkan' : 'Sembunyikan', E.toggleHide, L.hidden)));

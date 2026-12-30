@@ -190,7 +190,7 @@ const prv = ML.prv = {
     }
     function drawLive(t) {
       if (ML.exporting || closed) return;
-      if (!vid) { if (!rend) rend = new ML.Renderer(); rend.render(cv, proj, Math.min(t, Math.max(0, dur() - 0.001)), { maxSamples: ML.previewSamples(), checker: proj.bg === 'transparent' }); }
+      if (!vid) { if (!rend) rend = new ML.Renderer(); rend.render(cv, proj, Math.min(t, Math.max(0, dur() - 0.001)), { maxSamples: ML.previewSamples(), checker: proj.bg === 'transparent', draft: P.playing }); }
       update();
     }
     function dropVideo() {

@@ -224,14 +224,15 @@ ML.media = {
 
 /* ---------- pemutar ---------- */
 ML.player = {
-  proj: null, t: 0, playing: false, loop: false, raf: 0, onframe: null, onend: null, onstate: null, // loop: putar ulang terus (tombol play ditahan)
-  init(proj) { this.proj = proj; this.t = 0; this.playing = false; },
+  ext: null, proj: null, t: 0, playing: false, loop: false, raf: 0, onframe: null, onend: null, onstate: null, // loop: putar ulang terus (tombol play ditahan)
+  init(proj) { this.proj = proj; this.t = 0; this.playing = false; this.ext = null; },
   dur() { return ML.duration(this.proj); },
-  seek(t) { this.t = ML.clamp(t, 0, this.dur()); if (!this.playing) { this.syncMedia(false); this.redraw(); } else { this.t0 = this.t; this.ts = performance.now(); } },
+  seek(t) { this.t = ML.clamp(t, 0, this.dur()); this.extSeek(); if (!this.playing) { this.syncMedia(false); this.redraw(); } else { this.t0 = this.t; this.ts = performance.now(); } },
   play() {
     if (this.playing) return;
     const d = this.dur(); if (!d) return;
     if (this.t >= d - 1e-3) this.t = 0;
+    if (this.ext) { this.playing = true; this.extSeek(); this.ext.play().catch(() => { }); if (this.onstate) this.onstate(true); this.raf = requestAnimationFrame(() => this.tick()); return; }
     ML.audio.ensure(); ML.audio.resume();
     this.playing = true; this.t0 = this.t; this.ts = performance.now();
     this.syncMedia(true); if (this.onstate) this.onstate(true);
@@ -242,8 +243,20 @@ ML.player = {
     this.playing = false; cancelAnimationFrame(this.raf); this.pauseAll();
     if (this.onstate) this.onstate(false); this.redraw();
   },
+  extSeek() { const v = this.ext; if (!v) return; try { v.currentTime = Math.max(0, Math.min(this.t, (v.duration || this.t + 1) - 0.001)); } catch (e) { /* belum siap */ } },
+  /** detak saat memakai video hasil render: waktu mengikuti video */
+  extTick() {
+    const v = this.ext, d = this.dur();
+    if (!v.seeking) this.t = Math.min(v.currentTime, d);
+    if (v.ended || this.t >= d - 0.02) {
+      if (this.loop) { this.t = 0; this.extSeek(); v.play().catch(() => { }); }
+      else { this.t = d; this.playing = false; v.pause(); this.draw(); if (this.onstate) this.onstate(false); if (this.onend) this.onend(); return; }
+    }
+    this.draw(); this.raf = requestAnimationFrame(() => this.tick());
+  },
   tick() {
     if (!this.playing) return;
+    if (this.ext) { this.extTick(); return; }
     this.t = this.t0 + (performance.now() - this.ts) / 1000;
     const d = this.dur();
     if (this.t >= d) {
@@ -256,8 +269,9 @@ ML.player = {
   },
   draw() { if (this.onframe) this.onframe(this.t); },
   redraw() { if (this._rq) return; this._rq = requestAnimationFrame(() => { this._rq = 0; if (!this.playing) this.draw(); }); },
-  pauseAll() { ML.media.els.forEach(e => { if (!e.paused) e.pause(); }); },
+  pauseAll() { if (this.ext) this.ext.pause(); ML.media.els.forEach(e => { if (!e.paused) e.pause(); }); },
   syncMedia(playing) {
+    if (this.ext) return; // suara & gambar berasal dari video hasil render
     const t = this.t, prof = ML.AUDIO_PROFILE[ML.audioQ()], full = ML.exporting || prof.cap >= 1e9;
     const drift = ML.exporting ? ML.AUDIO_PROFILE[4].drift : prof.drift, now = performance.now();
     let slots = full ? 1e9 : prof.cap;

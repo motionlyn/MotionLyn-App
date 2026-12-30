@@ -91,12 +91,13 @@ async function renderVideo(proj, o, title) {
   const sh = ML.sheet(title || 'Mengekspor video', body => body.append(txt, h('div', { class: 'prog' }, fill),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn ghost', text: 'Batalkan', onclick: () => ctl.cancel && ctl.cancel() }))), { lock: true, onClose: () => { if (running && ctl.cancel) ctl.cancel(); } });
   ML.exportChecker = !o.alpha;
+  const ext = ML.player.ext; ML.player.ext = null; // ekspor tidak boleh digerakkan video pre-render
   try {
     const r = await (o.alpha ? ML.exportWebmAlpha : ML.exportVideo)(proj, { fps: o.fps || proj.fps, w: o.w, h: o.h, audio: o.audio }, (p, info) => { fill.style.width = (p * 100).toFixed(1) + '%'; txt.textContent = Math.round(p * 100) + '% • ' + (info || 'jangan tutup aplikasi'); }, ctl);
     if (!r) ML.toast('Render dibatalkan');
     return r || null;
   } catch (e) { ML.toast('Gagal render: ' + e.message, 4500); return null; }
-  finally { running = false; busy = false; ML.exportChecker = false; sh.close(); ML.player.redraw(); }
+  finally { running = false; busy = false; ML.exportChecker = false; ML.player.ext = ext; sh.close(); ML.player.redraw(); }
 }
 
 const mbText = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e5 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
@@ -130,20 +131,57 @@ const prv = ML.prv = {
     await store.put(rec);
     return rec;
   },
-  async save(proj, r) {
+  /** show: setelah tersimpan, tampilkan pratinjau hasilnya */
+  async save(proj, r, show) {
+    let loc = null, err = '';
     try {
-      ML.toast('Menyimpan video…'); const loc = await ML.saveBlob(r.blob, ML.exportFileName(proj, r.ext), r.mime);
+      ML.toast('Menyimpan video…'); loc = await ML.saveBlob(r.blob, ML.exportFileName(proj, r.ext), r.mime);
       ML.toast('Video tersimpan: ' + loc + (r.note ? ' — ' + r.note : ''), r.note ? 7000 : 5000);
-    } catch (e) { ML.toast('Gagal menyimpan: ' + e.message, 4500); }
+    } catch (e) { err = e.message; ML.toast('Gagal menyimpan: ' + e.message, 4500); }
+    if (show) prv.result(r.blob, loc ? 'Tersimpan: ' + loc + (r.note ? ' — ' + r.note : '') : 'Gagal menyimpan: ' + err, loc ? null : () => prv.save(proj, r, false));
+  },
+  /** pratinjau hasil ekspor (video / gambar / GIF) */
+  result(blob, info, retry) {
+    const url = URL.createObjectURL(blob), isVid = /^video/.test(blob.type);
+    const el = isVid ? h('video', { class: 'res-media', src: url, controls: '', playsinline: '', autoplay: '', loop: '' }) : h('img', { class: 'res-media', src: url, alt: 'Hasil ekspor' });
+    ML.sheet('Hasil ekspor', (body, close) => {
+      body.append(el, h('p', { class: 'dlg-text res-info', text: info + ' • ' + mbText(blob.size) }),
+        h('div', { class: 'btn-row' }, retry ? h('button', { class: 'btn ghost', text: 'Simpan lagi', onclick: () => { close(); retry(); } }) : null, h('button', { class: 'btn primary res-ok', text: 'Selesai', onclick: close })));
+    }, { onClose: () => { if (isVid) { el.pause(); el.removeAttribute('src'); el.load(); } setTimeout(() => URL.revokeObjectURL(url), 400); } });
+  },
+  /** hasil tersimpan masih cocok dengan isi proyek? */
+  valid: (proj, r) => prv.keyOf(proj, { w: r.w, h: r.h, fps: r.fps, alpha: r.alpha, audio: r.audio }, r.slot) === r.key,
+  /** lembar setelan Pre-Export. cb: { run(opsi), use(hasilTersimpan), alive?() } */
+  async expSheet(proj, cb) {
+    let st; try { st = JSON.parse(ML.lsGet('ml.pe') || '{}'); } catch (e) { st = {}; }
+    st = Object.assign({ short: 0, fps: 0, alpha: 0 }, st);
+    const list = await prv.saved(proj, 'exp'); if (cb.alive && !cb.alive()) return;
+    const opts = () => { const [w, hh] = st.short ? ML.calcSize(proj.w, proj.h, st.short) : [proj.w & ~1, proj.h & ~1]; return { w, h: hh, fps: st.fps || proj.fps, alpha: !!st.alpha, audio: st.alpha === 1 }; };
+    ML.sheet('Pre-Export', (body, shut) => {
+      const go = h('button', { class: 'btn primary wide fpv-go' });
+      const upd = () => { const k = prv.keyOf(proj, opts(), 'exp'); go.textContent = list.some(r => r.key === k) ? 'Tonton (sudah ada)' : 'Buat Pre-Export'; };
+      const sel = (items, k) => h('select', { class: 'sel wide', onchange: e => { st[k] = +e.target.value; ML.lsSet('ml.pe', JSON.stringify(st)); upd(); } }, ...items.map(([v, l]) => h('option', { value: v, text: l, selected: st[k] === v })));
+      go.onclick = () => { const o = opts(); shut(); cb.run(o); };
+      upd();
+      body.append(h('p', { class: 'dlg-text', text: 'Render dengan kualitas ekspor, tonton dulu, lalu Simpan tanpa render ulang. Hasilnya tetap tersimpan selama layer tidak diubah.' }),
+        sel([[0, 'Resolusi: sama proyek (' + Math.min(proj.w, proj.h) + 'p)'], [480, '480p'], [720, '720p (HD)'], [1080, '1080p (FHD)'], [1440, '1440p (2K)'], [2160, '2160p (4K)']], 'short'),
+        sel([[0, 'Frame rate: sama proyek (' + proj.fps + ' fps)'], [24, '24 fps'], [30, '30 fps'], [60, '60 fps'], [120, '120 fps']], 'fps'),
+        sel([[0, 'Latar video: sesuai proyek (MP4)'], [1, 'Transparan WebM (+ audio)'], [2, 'Transparan WebM (tanpa audio)']], 'alpha'), go);
+      if (list.length) body.append(h('p', { class: 'dlg-text', text: 'Tersimpan (ketuk untuk menonton):' }),
+        ...list.map(r => h('button', { class: 'row-btn fpv-saved', html: I('video') + '<span></span>', onclick: () => { shut(); cb.use(r); } })));
+      body.querySelectorAll('.fpv-saved span').forEach((e, i) => { e.textContent = infoOf(list[i]); });
+    });
   },
 
-  /** layar preview penuh. A: { proj, onClose? } */
+  /** layar preview penuh. A: { proj, use?: hasil render yang sedang dipakai, onClose?(hasil pilihan atau null) } */
   full(A) {
     const proj = A.proj, P = ML.player;
     if (!ML.duration(proj)) { ML.toast('Proyek masih kosong'); return; }
     if (P.proj !== proj) P.init(proj);
     P.pause();
     const saved = { onframe: P.onframe, onstate: P.onstate, loop: P.loop };
+    P.ext = null;
+    let picked = A.use || null; // hasil yang sengaja dipakai pengguna: diteruskan ke editor
     let vid = null, url = null, rec = null, rend = null, closed = false, raf = 0, idleT = 0, drag = false, working = false;
     const dur = () => ML.duration(proj);
     const now = () => vid ? vid.currentTime || 0 : P.t;
@@ -228,39 +266,22 @@ const prv = ML.prv = {
         P.pause(); if (vid) vid.pause();
         const r = await prv.make(proj, o, slot, name, force);
         if (closed) return;
-        if (r) useVideo(r, true); else if (!vid) { sizeCanvas(); P.seek(P.t); state(); }
+        if (r) { picked = r; useVideo(r, true); } else if (!vid) { sizeCanvas(); P.seek(P.t); state(); }
       } finally { working = false; }
     }
     function preToggle() {
       wake();
-      if (rec && rec.slot === 'pre') { useLive(); return; }
+      if (rec && rec.slot === 'pre') { picked = null; useLive(); return; }
       run(prv.preOpts(proj), 'pre', false, 'Pre-render preview');
     }
     function again() {
       if (!rec) return;
       const r = rec; run({ w: r.w, h: r.h, fps: r.fps, alpha: r.alpha, audio: r.audio }, r.slot, true, r.slot === 'exp' ? 'Pre-Export' : 'Pre-render preview');
     }
-    async function expSheet() {
+    function expSheet() {
       wake(); if (working) return;
       P.pause(); if (vid) vid.pause();
-      let st; try { st = JSON.parse(ML.lsGet('ml.pe') || '{}'); } catch (e) { st = {}; }
-      st = Object.assign({ short: 0, fps: 0, alpha: 0 }, st);
-      const list = await prv.saved(proj, 'exp'); if (closed) return;
-      const opts = () => { const [w, hh] = st.short ? ML.calcSize(proj.w, proj.h, st.short) : [proj.w & ~1, proj.h & ~1]; return { w, h: hh, fps: st.fps || proj.fps, alpha: !!st.alpha, audio: st.alpha === 1 }; };
-      ML.sheet('Pre-Export', (body, shut) => {
-        const go = h('button', { class: 'btn primary wide fpv-go' });
-        const upd = () => { const k = prv.keyOf(proj, opts(), 'exp'); go.textContent = list.some(r => r.key === k) ? 'Tonton (sudah ada)' : 'Buat Pre-Export'; };
-        const sel = (items, k) => h('select', { class: 'sel wide', onchange: e => { st[k] = +e.target.value; ML.lsSet('ml.pe', JSON.stringify(st)); upd(); } }, ...items.map(([v, l]) => h('option', { value: v, text: l, selected: st[k] === v })));
-        go.onclick = () => { const o = opts(); shut(); run(o, 'exp', false, 'Pre-Export'); };
-        upd();
-        body.append(h('p', { class: 'dlg-text', text: 'Render dengan kualitas ekspor, tonton dulu, lalu Simpan tanpa render ulang. Hasilnya tetap tersimpan selama layer tidak diubah.' }),
-          sel([[0, 'Resolusi: sama proyek (' + Math.min(proj.w, proj.h) + 'p)'], [480, '480p'], [720, '720p (HD)'], [1080, '1080p (FHD)'], [1440, '1440p (2K)'], [2160, '2160p (4K)']], 'short'),
-          sel([[0, 'Frame rate: sama proyek (' + proj.fps + ' fps)'], [24, '24 fps'], [30, '30 fps'], [60, '60 fps'], [120, '120 fps']], 'fps'),
-          sel([[0, 'Latar video: sesuai proyek (MP4)'], [1, 'Transparan WebM (+ audio)'], [2, 'Transparan WebM (tanpa audio)']], 'alpha'), go);
-        if (list.length) body.append(h('p', { class: 'dlg-text', text: 'Tersimpan (ketuk untuk menonton):' }),
-          ...list.map(r => h('button', { class: 'row-btn fpv-saved', html: I('video') + '<span></span>', onclick: () => { shut(); useVideo(r, true); } })));
-        body.querySelectorAll('.fpv-saved span').forEach((e, i) => { e.textContent = infoOf(list[i]); });
-      });
+      prv.expSheet(proj, { alive: () => !closed, run: o => run(o, 'exp', false, 'Pre-Export'), use: r => { picked = r; useVideo(r, true); } });
     }
 
     seek.addEventListener('input', () => {
@@ -282,13 +303,14 @@ const prv = ML.prv = {
       ML.popBack(back); document.removeEventListener('visibilitychange', onHide); root.remove();
       P.seek(t);
       if (P.onstate) P.onstate(false);
-      if (A.onClose) A.onClose();
+      if (A.onClose) A.onClose(picked);
     }
 
     ML.$('#overlays').append(root); ML.pushBack(back); document.addEventListener('visibilitychange', onHide);
     P.onframe = drawLive; P.onstate = state;
     useLive();
-    prv.lookup(proj, prv.preOpts(proj), 'pre').then(r => { if (r && !closed && !vid && !working && !P.playing) useVideo(r); });
+    if (A.use) useVideo(A.use);
+    else prv.lookup(proj, prv.preOpts(proj), 'pre').then(r => { if (r && !closed && !vid && !working && !P.playing) useVideo(r); });
     return { close };
   }
 };

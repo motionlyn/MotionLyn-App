@@ -793,7 +793,7 @@ ML.Panels = function (E) {
       top.append(ib('back', 'Batal pilih layer', () => E.select(null)), nm, ib('copy', 'Duplikat layer', E.dupSel), ib('trash', 'Hapus layer', E.delSel), ib('more', 'Menu layer', layerMenu));
       return;
     }
-    const bTpl = ib('film', 'Editor Template (ganti foto/video/teks/font)', () => ML.tpl && ML.tpl.openEd(E)); // Font ada di Editor Template; titik merah = ada font hilang
+    const bTpl = ib('film', 'Editor Template (ganti foto/video/teks/font)', () => E.ST.pre ? E.askUnlock() : ML.tpl && ML.tpl.openEd(E)); // Font ada di Editor Template; titik merah = ada font hilang
     if (ML.fonts.missing(E.proj).size) bTpl.classList.add('font-warn');
     top.append(ib('back', ST.grp ? 'Keluar grup' : 'Kembali', ST.grp ? E.exitGroup : E.exit), E.nameIn, ib('check', 'Pilih banyak layer', () => E.multiMode(true)), bTpl, ib('gear', 'Pengaturan', E.settingsSheet), ib('export', 'Ekspor', E.exportSheet));
   }

@@ -51,22 +51,23 @@ ML.Editor = function (proj) {
       edT.textContent = '⏱ ' + fmtT(proj.editSecs); }, 1000); edT.textContent = '⏱ ' + fmtT(proj.editSecs); }
 
   /* ================= undo / redo / simpan ================= */
+  const locked = L => !!ST.pre || !!(L && L.locked); // pre-render/pre-export aktif = semua layer terkunci
   function cp(key) {
     const now = performance.now();
     if (key && key === lastKey && now - lastTime < 900) { lastTime = now; return; }
     undo.push(ML.snapshot(proj)); if (undo.length > 80) undo.shift();
     redo.length = 0; lastKey = key; lastTime = now; updHist();
   }
-  function updHist() { bUndo.disabled = !undo.length; bRedo.disabled = !redo.length; }
+  function updHist() { bUndo.disabled = !undo.length || !!ST.pre; bRedo.disabled = !redo.length || !!ST.pre; }
   function afterRestore() {
     if (ST.sel && !sel()) ST.sel = null;
     if (ST.grp && !gLayer()) ST.grp = null; ST.multi = ST.multi.filter(id => proj.layers.some(l => l.id === id)); renderGM();
     ST.kf = null; P.t = clamp(P.t, 0, P.dur()); lastKey = null;
     scheduleSave(); layoutPv(); buildLanes(); renderBar(); PN.rebuild(); draw(); updHist();
   }
-  function doUndo() { if (!undo.length) return; redo.push(ML.snapshot(proj)); ML.restore(proj, undo.pop()); afterRestore(); }
-  function doRedo() { if (!redo.length) return; undo.push(ML.snapshot(proj)); ML.restore(proj, redo.pop()); afterRestore(); }
-  function scheduleSave() { dirty = true; clearTimeout(saveT); saveT = setTimeout(() => save(false), 700); }
+  function doUndo() { if (ST.pre) return askUnlock(); if (!undo.length) return; redo.push(ML.snapshot(proj)); ML.restore(proj, undo.pop()); afterRestore(); }
+  function doRedo() { if (ST.pre) return askUnlock(); if (!redo.length) return; undo.push(ML.snapshot(proj)); ML.restore(proj, redo.pop()); afterRestore(); }
+  function scheduleSave() { dirty = true; if (ST.pre) { clearTimeout(chkT); chkT = setTimeout(checkPre, 60); } clearTimeout(saveT); saveT = setTimeout(() => save(false), 700); }
   async function save(thumb) {
     if (!dirty && !thumb) return; dirty = false;
     proj.name = nameIn.value.trim() || proj.name; proj.updatedAt = Date.now(); proj.dur = P.dur();
@@ -79,7 +80,44 @@ ML.Editor = function (proj) {
     await ML.db.putProject(proj);
   }
   function changed(structure) { scheduleSave(); if (structure) buildLanes(); if (!P.playing) draw(); }
-  function guard(L) { if (L && L.locked) { ML.toast('Layer terkunci'); return false; } return true; }
+  function guard(L) { if (ST.pre) { askUnlock(); return false; } if (L && L.locked) { ML.toast('Layer terkunci'); return false; } return true; }
+
+  /* ================= pre-render / pre-export di editor ================= */
+  let chkT = 0;
+  const preName = r => r.slot === 'exp' ? 'Pre-Export' : 'Pre-render';
+  const preBar = h('button', { class: 'pre-bar', onclick: () => stopPre() }); preBar.hidden = true;
+  function startPre(rec) {
+    stopPre(true); P.pause();
+    if (ST.panel) PN.closePanel(); if (ST.mm) multiMode(false); while (ST.grp) exitGroup();
+    ST.sel = null; ST.kf = null; ST.guide = null;
+    const url = URL.createObjectURL(rec.blob), vid = h('video', { class: 'pv-vid', playsinline: '', preload: 'auto' });
+    ST.pre = { rec, url, vid }; vid.onloadedmetadata = () => P.extSeek(); vid.onerror = () => { ML.toast('Video hasil render tidak bisa diputar'); stopPre(); };
+    P.pauseAll(); P.ext = vid; vid.src = url; box.append(vid); box.classList.add('pre');
+    preBar.innerHTML = I('lock') + '<span>' + preName(rec) + ' aktif · Buka kunci</span>'; preBar.hidden = false;
+    updHist(); buildLanes(); renderBar(); draw();
+  }
+  function stopPre(quiet) {
+    if (!ST.pre) return; P.pause();
+    const { vid, url } = ST.pre; ST.pre = null; P.ext = null;
+    vid.onerror = vid.onloadedmetadata = null; vid.removeAttribute('src'); vid.load(); vid.remove(); URL.revokeObjectURL(url);
+    box.classList.remove('pre'); preBar.hidden = true;
+    if (quiet) return;
+    updHist(); buildLanes(); renderBar(); P.syncMedia(false); draw();
+  }
+  /** jaring pengaman: kalau isi proyek berubah (mis. warna latar), video lama tidak dipakai lagi */
+  function checkPre() { if (ST.pre && !ML.prv.valid(proj, ST.pre.rec)) { const n = preName(ST.pre.rec); stopPre(); ML.toast(n + ' dimatikan karena proyek berubah'); } }
+  function askUnlock(id) {
+    if (!ST.pre || document.querySelector('.sheet.unlock-sheet')) return;
+    const n = preName(ST.pre.rec); P.pause();
+    ML.sheet('Layer terkunci', (body, close) => body.append(h('p', { class: 'dlg-text', text: 'Semua layer terkunci selama ' + n + ' aktif. Buka kunci akan mematikan ' + n + '; hasil rendernya tetap tersimpan.' }),
+      h('button', { class: 'btn primary wide', html: I('unlock') + 'Buka kunci (matikan ' + n + ')', onclick: () => { close(); stopPre(); if (id) select(id); } })), { cls: 'unlock-sheet' });
+  }
+  async function runPre(slot, o) {
+    P.pause(); stopPre();
+    const r = await ML.prv.make(proj, o, slot, slot === 'exp' ? 'Pre-Export' : 'Pre-render preview');
+    if (!document.body.contains(cv)) return;
+    if (r) startPre(r); else draw();
+  }
 
   /* ================= preview ================= */
   /** tinggi preview per mode: edit = timeline lega (preview kecil), normal = preview besar (timeline kecil) */
@@ -91,7 +129,12 @@ ML.Editor = function (proj) {
       const set = m => () => { ST.pvMode = m; ML.lsSet('ml.pvmode', m); ST.pvH = modeH(m); layoutPv(); buildLanes(); };
       body.append(row(ST.pvMode === 'edit', 'layers', 'Edit', 'Preview kecil, timeline lega', set('edit')),
         row(ST.pvMode === 'normal', 'video', 'Normal', 'Preview besar, timeline kecil', set('normal')),
-        row(false, 'expand', 'Preview penuh', 'Layar penuh, Pre-render, dan Pre-Export', () => ML.prv.full({ proj })));
+        row(false, 'expand', 'Preview penuh', 'Layar penuh', () => { const was = ST.pre && ST.pre.rec; stopPre(); ML.prv.full({ proj, use: was, onClose: r => { if (r && ML.editor && ML.editor.proj === proj) startPre(r); } }); }));
+      const on = ST.pre && ST.pre.rec.slot;
+      body.append(h('p', { class: 'dlg-text', text: 'Render dulu supaya lancar (bisa dipakai di ketiga mode; layer terkunci selama aktif):' }),
+        row(on === 'pre', 'film', 'Pre-render', on === 'pre' ? 'Aktif: ketuk untuk mematikan' : 'Video ringan untuk efek berat', () => on === 'pre' ? stopPre() : runPre('pre', ML.prv.preOpts(proj))),
+        row(on === 'exp', 'video', 'Pre-Export', on === 'exp' ? 'Aktif: ketuk untuk mematikan' : 'Kualitas ekspor, tonton dulu', () => on === 'exp' ? stopPre() : ML.prv.expSheet(proj, { run: o => runPre('exp', o), use: startPre })));
+      if (on === 'exp') body.append(h('button', { class: 'btn primary wide', html: I('export') + 'Simpan hasil Pre-Export', onclick: () => { const r = ST.pre.rec; close(); ML.prv.save(proj, r, true); } }));
     });
   }
   function pvSize(draft) {
@@ -115,6 +158,7 @@ ML.Editor = function (proj) {
   let lastDraw = 0, heavyUntil = 0, hqT = 0;
   function draw(t = P.t) {
     const dur = P.dur(), rt = Math.min(t, Math.max(0, dur - 0.001));
+    if (ST.pre) { drawOverlay(rt); updateTime(t); return; }
     const t0 = performance.now(), gap = t0 - lastDraw, busy = P.playing || gap < 250; lastDraw = t0;
     if (P.playing && gap > 60 && gap < 2500) heavyUntil = t0 + 4000;
     const draft = busy && t0 < heavyUntil;
@@ -135,7 +179,7 @@ ML.Editor = function (proj) {
       if (handle && !L.locked) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 9, 0, Math.PI * 2); g.fill(); g.stroke(); }
       g.restore();
     };
-    if (ST.center && !P.playing) { // garis + di tengah komposisi; menyala saat layer menempel
+    if (ST.center && !P.playing && !ST.pre) { // garis + di tengah komposisi; menyala saat layer menempel
       const W = box.clientWidth, H = box.clientHeight, hit = ST.guide || {};
       const line = (x0, y0, x1, y1, on) => {
         g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1);
@@ -157,6 +201,7 @@ ML.Editor = function (proj) {
   const toComp = e => { const r = box.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * vw(), y: (e.clientY - r.top) / r.height * vh(), k: r.width / vw() }; };
   const ptrs = new Map(); let pm = null;
   ov.addEventListener('pointerdown', e => {
+    if (ST.pre) { const c = toComp(e); if (proj.layers.some(q => q.type !== 'audio' && !q.hidden && inRange(q) && ML.hit(q, P.t, c.x, c.y))) askUnlock(); return; }
     ov.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const L = sel();
     if (ptrs.size === 2 && L && !L.locked && inRange(L)) {
@@ -257,13 +302,13 @@ ML.Editor = function (proj) {
     else if (L.type === 'video' && it) { if (it.thumb) th.style.backgroundImage = 'url(' + it.thumb + ')'; else ML.media.thumb(it).then(u => { if (u && th.isConnected) th.style.backgroundImage = 'url(' + u + ')'; }); }
     else th.innerHTML = I(L.type === 'audio' ? 'audio' : L.type === 'text' ? 'text' : 'shape');
     return h('div', { class: 'lh' + (L.id === ST.sel ? ' sel' : '') + (ST.multi.includes(L.id) ? ' msel' : '') + (L.hidden ? ' off' : ''), style: L.tag ? { borderColor: L.tag } : null, onclick: e => { if (e.target.closest('.lh-eye')) return; if (ST.mm) toggleMulti(L.id); else select(L.id); } },
-      h('button', { class: 'lh-eye', title: L.hidden ? 'Tampilkan layer' : 'Sembunyikan layer', html: I(L.hidden ? 'eyeoff' : 'eye'), onclick: () => { cp(); L.hidden = !L.hidden; P.syncMedia(false); buildLanes(); draw(); scheduleSave(); } }), th);
+      h('button', { class: 'lh-eye', title: L.hidden ? 'Tampilkan layer' : 'Sembunyikan layer', html: I(L.hidden ? 'eyeoff' : 'eye'), onclick: () => { if (ST.pre) return askUnlock(); cp(); L.hidden = !L.hidden; P.syncMedia(false); buildLanes(); draw(); scheduleSave(); } }), th);
   }
   const waves = new Map(); // mediaId -> kanvas gelombang yang tampil (v3.91: digambar ulang saat kualitas naik)
   ML.media.onPeaks = it => { const S = waves.get(it.id); if (!S) return; S.forEach(o => { if (!o.c.isConnected) S.delete(o); else drawWave(o.c, it.peaks, o.L, it); }); };
   function rowEl(L) {
     const pps = ST.pps, on = L.id === ST.sel;
-    const clip = h('div', { class: 'clip ' + L.type + (on ? ' sel' : '') + (ST.multi.includes(L.id) ? ' msel' : '') + (L.locked ? ' locked' : '') + (L.hidden ? ' hid' : ''), style: { left: L.start * pps + 'px', width: Math.max(6, L.dur * pps) + 'px' } });
+    const clip = h('div', { class: 'clip ' + L.type + (on ? ' sel' : '') + (ST.multi.includes(L.id) ? ' msel' : '') + (locked(L) ? ' locked' : '') + (L.hidden ? ' hid' : ''), style: { left: L.start * pps + 'px', width: Math.max(6, L.dur * pps) + 'px' } });
     clip.dataset.id = L.id;
     if (L.tag) { clip.dataset.tag = '1'; clip.style.setProperty('--tag', L.tag); }
     const it = ML.media.items.get(L.mediaId);
@@ -277,7 +322,7 @@ ML.Editor = function (proj) {
       if (it.peaks) { drawWave(c, it.peaks, L, it); ML.media.peaks(it); }
       else { drawWave(c, null, L, it); ML.media.peaks(it).then(pk => { if (pk && c.isConnected) drawWave(c, it.peaks || pk, L, it); }); }
     }
-    clip.append(h('span', { class: 'clip-name' }, L.locked ? h('i', { html: I('lock') }) : null, L.name));
+    clip.append(h('span', { class: 'clip-name' }, locked(L) ? h('i', { html: I('lock') }) : null, L.name));
     if (on && !L.locked) clip.append(h('i', { class: 'hdl l' }), h('i', { class: 'hdl r' }));
     if (on && !L.locked && (L.type === 'image' || L.type === 'video' || L.type === 'audio') && L.dur * pps >= 110) clip.append(h('button', { class: 'clip-act', title: 'Ganti media', html: I('swap') + '<span>Ganti</span>', onclick: e => { e.stopPropagation(); PN.replaceSheet(L); } }));
     if (on && L.type === 'group' && L.dur * pps >= 70) clip.append(h('button', { class: 'clip-act', title: 'Buka grup', html: I('layers') + '<span>Buka</span>', onclick: e => { e.stopPropagation(); openGroup(L.id); } }));
@@ -421,9 +466,10 @@ ML.Editor = function (proj) {
       const n = ST.multi.length, mb = (t, fn, cls) => h('button', { class: 'mb-btn ' + (cls || ''), text: t, onclick: fn });
       mbar.append(h('span', { class: 'mb-n', text: n + ' dipilih' }), mb('Semua', selectAll), mb('Grupkan', groupMulti, n ? '' : 'dis'), mb('Duplikat', dupMulti, n ? '' : 'dis'), mb('Hapus', delMulti, n ? 'dis2' : 'dis'), mb('Selesai', () => multiMode(false), 'done'));
     }
-    fab.hidden = !!ST.sel || ST.mm;
+    fab.hidden = !!ST.sel || ST.mm || !!ST.pre;
   }
   function multiMode(on, firstId) {
+    if (on && ST.pre) return askUnlock();
     ST.mm = !!on; ST.multi = on && firstId ? [firstId] : []; ST.kf = null;
     if (on) { ST.sel = null; if (ST.panel) PN.closePanel(); }
     renderBar(); buildLanes(); draw();
@@ -449,6 +495,7 @@ ML.Editor = function (proj) {
   }
   function groupSel() { const L = sel(); if (!L || !guard(L)) return; const G = groupLayers([L]); if (!G) return; ST.sel = G.id; renderBar(); changed(true); }
   function openGroup(id) {
+    if (ST.pre) return askUnlock();
     const G = proj.layers.find(l => l.id === (id || ST.sel)); if (!G || G.type !== 'group') return;
     ST.grp = G.id; ST.sel = null; ST.mm = false; ST.multi = []; if (ST.panel) PN.closePanel();
     P.seek(clamp(P.t, G.start, G.start + G.dur - 0.001));
@@ -518,6 +565,7 @@ ML.Editor = function (proj) {
 
   /* ================= seleksi / toolbar ================= */
   function select(id) {
+    if (ST.pre) { if (id) askUnlock(id); return; }
     if (ST.mm) { if (id) toggleMulti(id); return; }
     ST.sel = id; ST.kf = null; buildLanes();
     if (ST.panel) { if (!id) PN.closePanel(); else { PN.renderTop(); PN.rebuild(); } }
@@ -638,6 +686,7 @@ ML.Editor = function (proj) {
 
   /* ================= tambah layer ================= */
   function addSheet() {
+    if (ST.pre) return askUnlock();
     ML.sheet('Tambah layer', (body, close) => {
       const o = (ic, label, fn) => h('button', { class: 'add-btn', html: I(ic) + '<span>' + label + '</span>', onclick: () => { close(); fn(); } });
       body.append(h('div', { class: 'add-grid' },
@@ -843,14 +892,14 @@ ML.Editor = function (proj) {
     if (!P.dur()) { ML.toast('Proyek masih kosong'); return; }
     P.pause();
     const r = await ML.prv.lookup(proj, o, 'exp') || await ML.prv.renderVideo(proj, o); // hasil Pre-Export yang masih cocok langsung disimpan
-    if (r) await saveVideo(r);
+    if (r) await saveVideo(r, true);
     draw();
   }
-  const saveVideo = r => ML.prv.save(proj, r);
+  const saveVideo = (r, show) => ML.prv.save(proj, r, show);
 
   /* ================= keluar & siklus hidup ================= */
   async function exit() {
-    P.pause(); P.onframe = null; P.onstate = null; clearTimeout(saveT);
+    stopPre(true); P.pause(); P.onframe = null; P.onstate = null; clearTimeout(saveT); clearTimeout(chkT);
     window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey);
     try { await save(true); } catch (e) { /* abaikan */ }
     rend.dispose(); ML.media.dispose(); ML.editor = null; ML.onRootBack = ML.homeBack;
@@ -878,7 +927,8 @@ ML.Editor = function (proj) {
   window.addEventListener('resize', onResize);
   ML.onRootBack = () => { if (ST.panel) { PN.closePanel(); return true; } if (ST.mm) { multiMode(false); return true; } if (ST.sel) { select(null); return true; } if (ST.grp) { exitGroup(); return true; } return ML.confirmTap('Ketuk sekali lagi untuk keluar ke beranda', exit); };
 
-  const E = { proj, P, ST, rend, box, top, tools, pframe, nameIn, sel, select, cp, changed, scheduleSave, guard, eps, buildLanes, draw, exit, settingsSheet, exportSheet,
+  pv.append(preBar);
+  const E = { proj, P, ST, askUnlock, rend, box, top, tools, pframe, nameIn, sel, select, cp, changed, scheduleSave, guard, eps, buildLanes, draw, exit, settingsSheet, exportSheet,
     multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, zoneOf, extendToHead, moveToHead, toggleLock, toggleMute, toggleHide, voiceFemale, moveSel, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
   const PN = ML.Panels(E);
 

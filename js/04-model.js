@@ -19,7 +19,8 @@ ML.AUDIO_Q = [[1, 'Sangat rendah'], [2, 'Rendah'], [3, 'Sedang'], [4, 'Tinggi']]
 ML.AUDIO_PROFILE = { 1: { lat: 'playback', drift: 1.2, gap: 4000, cap: 3, skipSilent: true }, 2: { lat: 'playback', drift: 0.8, gap: 2500, cap: 6, skipSilent: true },
   3: { lat: 'balanced', drift: 0.45, gap: 1500, cap: 12, skipSilent: true }, 4: { lat: 'interactive', drift: 0.3, gap: 0, cap: 1e9, skipSilent: false } };
 ML.audioQ = () => { const v = +(ML.lsGet('ml.aq') || 3); return ML.AUDIO_PROFILE[v] ? v : 3; };
-ML.previewMax = () => +(ML.lsGet('ml.pv') || 480);
+ML.oldAndroid = /Android [5-7]\./.test(navigator.userAgent);
+ML.previewMax = () => +(ML.lsGet('ml.pv') || (ML.oldAndroid ? 360 : 480)); // HP lama: bawaan lebih ringan
 /** sampel Buram Gerak saat preview: kualitas Ultra rendah memakai lebih sedikit supaya ringan */
 ML.previewSamples = () => ML.previewMax() <= 216 ? 2 : 5;
 

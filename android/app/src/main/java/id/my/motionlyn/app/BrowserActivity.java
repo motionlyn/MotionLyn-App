@@ -142,11 +142,15 @@ public class BrowserActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
         web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                String sc = r.getUrl().getScheme();
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return handle(r.getUrl()); }
+            /** Android 5 & 6 hanya memanggil versi ini. */
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return handle(Uri.parse(url)); }
+            private boolean handle(Uri u) {
+                String sc = u.getScheme();
                 if ("http".equals(sc) || "https".equals(sc)) return false;
                 if ("mailto".equals(sc) || "tel".equals(sc)) {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
                 }
                 return true; // skema lain (intent:, market:, dll.) diblokir
             }

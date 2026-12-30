@@ -1,5 +1,5 @@
 'use strict';
-window.ML = { VERSION: '0.5.37', LABEL: '0.5.37 beta · build 4.36' };
+window.ML = { VERSION: '0.5.38', LABEL: '0.5.38 beta · build 4.37' };
 ML.isApp = !!window.AndroidBridge || location.hostname === 'appassets.androidplatform.net'; // true di APK, false di web
 (function () {
 const memLS = {};

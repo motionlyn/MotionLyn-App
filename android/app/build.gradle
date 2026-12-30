@@ -10,10 +10,10 @@ android {
 
     defaultConfig {
         applicationId "id.my.motionlyn.app"
-        minSdk 29
+        minSdk 21 // Android 5.0; tanpa kode native, satu APK untuk 32-bit & 64-bit
         targetSdk 34
-        versionCode 537
-        versionName "0.5.37 beta"
+        versionCode 538
+        versionName "0.5.38 beta"
     }
 
     signingConfigs {

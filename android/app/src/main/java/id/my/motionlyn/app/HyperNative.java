@@ -2,6 +2,7 @@ package id.my.motionlyn.app;
 
 import android.app.Activity;
 import android.content.Context;
+import android.os.Build;
 import android.os.PowerManager;
 
 /**
@@ -20,7 +21,7 @@ final class HyperNative {
             try {
                 PowerManager pm = (PowerManager) act.getSystemService(Context.POWER_SERVICE);
                 if (pm == null) return;
-                if (pm.isSustainedPerformanceModeSupported()) act.getWindow().setSustainedPerformanceMode(true);
+                if (Build.VERSION.SDK_INT >= 24 && pm.isSustainedPerformanceModeSupported()) act.getWindow().setSustainedPerformanceMode(true);
                 if (wl == null) {
                     wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MotionLyn:hyper");
                     wl.setReferenceCounted(false);
@@ -33,7 +34,7 @@ final class HyperNative {
     void off() {
         act.runOnUiThread(() -> {
             try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) { /* abaikan */ }
-            try { act.getWindow().setSustainedPerformanceMode(false); } catch (Throwable ignored) { /* abaikan */ }
+            try { if (Build.VERSION.SDK_INT >= 24) act.getWindow().setSustainedPerformanceMode(false); } catch (Throwable ignored) { /* abaikan */ }
         });
     }
 }

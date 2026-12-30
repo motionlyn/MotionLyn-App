@@ -8,6 +8,7 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +25,8 @@ import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 public class MainActivity extends Activity {
@@ -48,7 +51,8 @@ public class MainActivity extends Activity {
 
     // penyimpanan chunk untuk download blob
     private OutputStream saveOut;
-    private Uri saveUri;
+    private Uri saveUri;   // Android 10+
+    private File saveFile; // Android 5-9
 
     @Override
     protected void onCreate(Bundle b) {
@@ -88,8 +92,14 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                Uri u = r.getUrl();
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return openOutside(r.getUrl()); }
+
+            /** Android 5 & 6 hanya memanggil versi ini. */
+            @SuppressWarnings("deprecation")
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, String url) { return openOutside(Uri.parse(url)); }
+
+            private boolean openOutside(Uri u) {
                 if (HOST.equals(u.getHost())) return false;
                 String sc = u.getScheme();
                 if ("http".equals(sc) || "https".equals(sc) || "mailto".equals(sc) || "tel".equals(sc)) {
@@ -121,6 +131,7 @@ public class MainActivity extends Activity {
                         if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) needCam = true;
                         if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) needMic = true;
                     }
+                    if (Build.VERSION.SDK_INT < 23) { req.grant(req.getResources()); return; } // izin diberikan saat pasang
                     boolean haveCam = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
                     boolean haveMic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
                     if ((needCam && !haveCam) || (needMic && !haveMic)) {
@@ -149,10 +160,12 @@ public class MainActivity extends Activity {
                     Manifest.permission.READ_MEDIA_VIDEO,
                     Manifest.permission.READ_MEDIA_AUDIO};
         }
-        return new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+        if (Build.VERSION.SDK_INT >= 29) return new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+        return new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}; // Android 9 ke bawah menulis file langsung
     }
 
     private boolean hasStorage() {
+        if (Build.VERSION.SDK_INT < 23) return true; // Android 5: izin sudah diberikan saat pasang
         for (String p : storagePerms()) {
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
         }
@@ -184,6 +197,7 @@ public class MainActivity extends Activity {
     }
 
     private void onAllowStorage() {
+        if (Build.VERSION.SDK_INT < 23) return;
         SharedPreferences sp = getSharedPreferences("ml_perm", MODE_PRIVATE);
         boolean asked = sp.getBoolean("storage_asked", false);
         boolean rationale = false;
@@ -245,22 +259,45 @@ public class MainActivity extends Activity {
     }
 
     private void begin(String name, String mime) {
-        try {
+        try { openSave(name, mime); } catch (Exception e) { fail(e.toString()); }
+    }
+
+    /** Buka file keluaran di Download/MotionLynApp. */
+    private void openSave(String name, String mime) throws Exception {
+        if (saveOut != null) { try { saveOut.close(); } catch (Exception ignored) {} saveOut = null; }
+        saveUri = null; saveFile = null;
+        if (Build.VERSION.SDK_INT >= 29) {
             ContentValues v = new ContentValues();
             v.put(MediaStore.Downloads.DISPLAY_NAME, name);
             if (mime != null && !mime.isEmpty()) v.put(MediaStore.Downloads.MIME_TYPE, mime);
             v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + DIR);
             saveUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (saveUri == null) throw new java.io.IOException("tidak bisa membuat file");
             saveOut = getContentResolver().openOutputStream(saveUri);
-            lastName = name;
-        } catch (Exception e) { fail(e.toString()); }
+        } else {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), DIR);
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("folder tidak bisa dibuat (cek izin penyimpanan)");
+            String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            File f = new File(dir, safe);
+            int dot = safe.lastIndexOf('.');
+            for (int i = 1; f.exists() && i < 1000; i++) f = new File(dir, dot > 0 ? safe.substring(0, dot) + " (" + i + ")" + safe.substring(dot) : safe + " (" + i + ")");
+            saveOut = new FileOutputStream(f);
+            saveFile = f;
+        }
+        lastName = name;
+    }
+
+    /** Tutup file keluaran dan daftarkan ke galeri (Android 9 ke bawah). */
+    private void closeSave() throws Exception {
+        if (saveOut != null) saveOut.close();
+        saveOut = null;
+        if (saveFile != null) MediaScannerConnection.scanFile(getApplicationContext(), new String[]{saveFile.getAbsolutePath()}, null, null);
     }
 
     private String lastName = "";
 
     private void end() {
-        try { if (saveOut != null) saveOut.close(); } catch (Exception ignored) {}
-        saveOut = null;
+        try { closeSave(); } catch (Exception e) { fail(e.toString()); return; }
         toast("Tersimpan di Download/" + DIR + ": " + lastName);
     }
 
@@ -289,18 +326,8 @@ public class MainActivity extends Activity {
     /** Jembatan simpan file untuk ML.saveBlob: nama file dari JS dipakai apa adanya (MotionLynV-..., MotionLynML-..., dst). */
     private class NativeSave {
         @JavascriptInterface public String saveBegin(String name, String mime) {
-            try {
-                if (saveOut != null) { try { saveOut.close(); } catch (Exception ignored) {} saveOut = null; }
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-                if (mime != null && !mime.isEmpty()) v.put(MediaStore.Downloads.MIME_TYPE, mime);
-                v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + DIR);
-                saveUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-                if (saveUri == null) return "error: tidak bisa membuat file";
-                saveOut = getContentResolver().openOutputStream(saveUri);
-                lastName = name;
-                return "ok";
-            } catch (Exception e) { return "error: " + e; }
+            try { openSave(name, mime); return "ok"; }
+            catch (Exception e) { return "error: " + e; }
         }
         /** Buka browser dalam aplikasi (BrowserActivity). Hanya http/https; selain itu dibuka ke beranda. */
         @JavascriptInterface public void openBrowser(String url) {
@@ -320,8 +347,7 @@ public class MainActivity extends Activity {
             catch (Exception e) { return false; }
         }
         @JavascriptInterface public String saveEnd() {
-            try { if (saveOut != null) saveOut.close(); } catch (Exception e) { saveOut = null; return "error: " + e; }
-            saveOut = null;
+            try { closeSave(); } catch (Exception e) { saveOut = null; return "error: " + e; }
             toast("Tersimpan di Download/" + DIR + ": " + lastName);
             return "Download/" + DIR;
         }
@@ -329,7 +355,8 @@ public class MainActivity extends Activity {
             try { if (saveOut != null) saveOut.close(); } catch (Exception ignored) {}
             saveOut = null;
             try { if (saveUri != null) getContentResolver().delete(saveUri, null, null); } catch (Exception ignored) {}
-            saveUri = null;
+            if (saveFile != null) saveFile.delete();
+            saveUri = null; saveFile = null;
         }
     }
 

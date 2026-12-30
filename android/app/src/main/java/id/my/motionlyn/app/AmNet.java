@@ -89,7 +89,8 @@ public final class AmNet {
             h.put("Access-Control-Allow-Origin", "*");
             h.put("Access-Control-Expose-Headers", "Content-Length, X-Final-Url");
             h.put("X-Final-Url", c.getURL().toString());
-            long len = c.getContentLengthLong();
+            long len = -1; // getContentLengthLong() baru ada di Android 7
+            try { len = Long.parseLong(c.getHeaderField("Content-Length").trim()); } catch (Exception ignored) {}
             if (len > 0) h.put("Content-Length", String.valueOf(len));
             return new WebResourceResponse(mime, null, code, code < 400 ? "OK" : "Error", h, in);
         } catch (Exception e) {

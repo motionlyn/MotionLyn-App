@@ -1,7 +1,13 @@
-# MotionLyn (App) · v0.5.37 beta
+# MotionLyn (App) · v0.5.38 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.38
+
+- Bisa dipasang di **Android 5.0 (Lollipop) ke atas**, sebelumnya hanya Android 10+. Di Android 5 perlu Android System WebView versi baru (aplikasi akan memberi tahu kalau terlalu lama).
+- Tiga file unduhan: `64bit`, `32bit`, `lollipop`. Isinya sama (tidak ada kode native), jadi file mana pun bisa dipakai.
+- Di Android 5–7 kualitas preview bawaan diturunkan ke 360 supaya lebih ringan (bisa diubah di Pengaturan proyek).
 
 ## Yang baru di v0.5.37
 
@@ -26,7 +32,7 @@ disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil a
 - Impor XML Alight Motion: warna grup, kecepatan grup, efek pada objek null, Repeat Line, ukuran bentuk Pie, bayangan/bingkai yang dimatikan, glow pada layer berefek, dan bingkai stiker PNG mengikuti bentuk gambar.
 - Ekspor XML kini menyimpan parameter bentuk AM (jari-jari, sudut, dan lain-lain).
 - Preset yang sudah terlanjur diimpor perlu **diimpor ulang** dari XML aslinya supaya mendapat perbaikan impor.
-- versionName `0.5.37 beta`, versionCode `537`.
+- versionName `0.5.38 beta`, versionCode `538`.
 
 ## Yang baru di v0.5.33
 - **Pinggiran seperti kaca pecah** diperbaiki: efek geser/gelombang/buram pada layer **Lift** (salin latar) sekarang memakai piksel tepi, bukan menyisakan celah yang memperlihatkan gambar di bawahnya.

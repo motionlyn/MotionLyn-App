@@ -101,7 +101,7 @@ ML.Panels = function (E) {
       E.changed(true); rebuild();
       ML.toast(id < 0 ? 'Pose dikembalikan ke posisi awal' : 'Preset diterapkan' + (r.missing.length ? ' (tidak ditemukan: ' + r.missing.join(', ') + ')' : '') + '. Bisa disesuaikan lagi di bawah.', 3500);
     };
-    out.push(hd('Mode pose'), toggleChips([[0, 'Lock pose (gerakan bawaan)'], [1, 'Manual pose (gerakkan sendiri)']], () => o.pose || 0, v => { o.pose = v; pw.hidden = v !== 1; }),
+    out.push(hd('Mode pose'), toggleChips([[0, 'Lock pose (gerakan bawaan)'], [1, 'Manual pose (gerakkan sendiri)']], () => o.pose || 0, v => { o.pose = v; if (!v) delete o.add; pw.hidden = v !== 1; }),
       hd('Preset pose'), h('div', { class: 'chips sm' }, [['Pose preset 1 (tahap uji coba)', 0], ['Pose preset 2 (tahap uji coba)', 1], ['Reset pose', -1]].map(([t, id]) => h('button', { class: 'chip', text: t, onclick: () => applyPreset(id) }))),
       h('div', { class: 'info', text: 'Preset otomatis menyesuaikan ke rig humanoid (Mixamo, VRM, Blender). Memilih preset memakai Manual pose; hasilnya bisa diubah per bagian.' }), pw, ...(sub ? [] : [hd('Kualitas render'), toggleChips([[0, 'Asli (experimental)'], [1, 'Ringan (experimental)']], () => o.q || 0, v => { o.q = v; }), hd('Ray tracing MotionLyn'), toggleChips([[0, 'Mati'], [1, 'RT MotionLyn']], () => o.rx || 0, v => { o.rx = v; })])); if (inf.anims.length) out.push(hd('Animasi bawaan'), toggleChips([[-2, 'Gabung semua'], [-1, 'Mati']].concat(inf.anims.map((n, i) => [i, n])), () => (o.anim === undefined ? -2 : o.anim), v => { o.anim = v; }),
       toggleChips([[0.5, '0.5x'], [1, '1x'], [2, '2x']], () => o.speed || 1, v => { o.speed = v; }), toggleChips([[1, 'Ulang'], [0, 'Sekali']], () => (o.loop === 0 ? 0 : 1), v => { o.loop = v; }));
@@ -369,7 +369,7 @@ ML.Panels = function (E) {
             L.k3 === 'camera' ? paramRow(L, L.p.zoom, { min: 10, max: 400, step: 1, unit: '%' }, 'Zoom kamera', 'pzm' + L.id) : null,
             h('div', { class: 'psec', text: 'Sambung ke Null / layer lain (ikut gerakannya)' }),
             toggleChips([['', 'Tidak ada']].concat(lays.map(x => [x.id, x.name])), () => L.parent || '', v => { if ((v || null) === (L.parent || null)) return; if (L.plocal) ML.detach(L); L.parent = v || null; delete L.plocal; }),
-            ...(L.ph3 ? [h('div', { class: 'psec', text: 'Foto 3D (experimental): mode kedalaman' }), toggleChips([[0, 'Datar'], [1, 'Terang = dekat'], [2, 'Gelap = dekat']], () => L.ph3.mode | 0, v => { L.ph3.mode = v; }), h('div', { class: 'psec', text: 'Posisi & putar foto' })].concat(ML.PH3A.map(([k, lab, mn, mx, u, st]) => paramRow(L, L.p[k], { min: mn, max: mx, step: st, unit: u }, lab, 'p3' + k + L.id)), [h('div', { class: 'psec', text: 'Kamera 3D' })], ML.PH3C.map(([k, lab, mn, mx, u, st]) => paramRow(L, L.p[k], { min: mn, max: mx, step: st, unit: u }, lab, 'p3' + k + L.id))) : []), ...(L.glb ? [h('div', { class: 'psec', text: 'Model 3D (beta)' })].concat([['rx', 'Rotasi X', -360, 360, '°'], ['ry', 'Rotasi Y', -360, 360, '°'], ['rz', 'Rotasi Z', -360, 360, '°'], ['ms', 'Skala model', 5, 300, '%'], ['spin', 'Auto-putar Y', -360, 360, '°/dtk'], ['la', 'Sudut cahaya', -180, 180, '°'], ['amb', 'Cahaya sekitar', 0, 100, '%']].map(([k, lab, mn, mx, u]) => paramRow(L, L.p[k], { min: mn, max: mx, step: 1, unit: u }, lab, 'pg' + k + L.id))) : []), ...(L.glb ? glbMenu(L) : []));
+            ...(L.ph3 ? [h('div', { class: 'psec', text: 'Foto 3D (experimental): mode kedalaman' }), toggleChips([[0, 'Datar'], [1, 'Terang = dekat'], [2, 'Gelap = dekat']], () => L.ph3.mode | 0, v => { L.ph3.mode = v; }), h('div', { class: 'psec', text: 'Posisi & putar foto' })].concat(ML.PH3A.map(([k, lab, mn, mx, u, st]) => paramRow(L, L.p[k], { min: mn, max: mx, step: st, unit: u }, lab, 'p3' + k + L.id)), [h('div', { class: 'psec', text: 'Kamera 3D' })], ML.PH3C.map(([k, lab, mn, mx, u, st]) => paramRow(L, L.p[k], { min: mn, max: mx, step: st, unit: u }, lab, 'p3' + k + L.id))) : []), ...(L.glb ? [h('button', { class: 'e3-open', html: I('cube') + '<span>Buka Editor 3D</span>', onclick: () => { closePanel(); ML.editor3d(E, L); } }), h('div', { class: 'psec', text: 'Model 3D (beta)' })].concat([['rx', 'Rotasi X', -360, 360, '°'], ['ry', 'Rotasi Y', -360, 360, '°'], ['rz', 'Rotasi Z', -360, 360, '°'], ['ms', 'Skala model', 5, 300, '%'], ['spin', 'Auto-putar Y', -360, 360, '°/dtk'], ['la', 'Sudut cahaya', -180, 180, '°'], ['amb', 'Cahaya sekitar', 0, 100, '%']].map(([k, lab, mn, mx, u]) => paramRow(L, L.p[k], { min: mn, max: mx, step: 1, unit: u }, lab, 'pg' + k + L.id))) : []), ...(L.glb ? glbMenu(L) : []));
         } else main.append(boxes, pad(L, m, spec), ...(ML.editVer() === 'am' && m === 'scale' ? [h('div', { class: 'prow' }, h('span', { class: 'plab', text: 'Balik' }), h('div', { class: 'grp' }, ...[['sx', 'Horizontal'], ['sy', 'Vertikal']].map(([k, n]) => h('button', { class: 'btn soft', style: 'width:auto;margin:0 6px 0 0;padding:0 12px', text: n, onclick: () => { E.cp(); const a = L.p[k]; a.v = -a.v; a.k.forEach(q => { q.v = -q.v; }); E.changed(true); rebuild(); } }))))] : []));
       }, right);
     },
@@ -515,11 +515,12 @@ ML.Panels = function (E) {
     const txt = { move: 'Geser ke sini untuk memindahkan layer', rot: 'Geser kiri/kanan untuk memutar layer', scale: 'Geser kiri/kanan untuk mengubah skala', skew: 'Geser untuk memiringkan layer', anchor: 'Geser untuk memindahkan titik jangkar (pivot putar & skala)' }[m];
     const el = h('div', { class: 'pad' }, h('span', { text: txt }));
     let st = null;
-    el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); st = { x: e.clientX, y: e.clientY, b: spec.map(([k]) => ML.evalAnim(L.p[k], ltOf(L))) }; });
+    el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); st = { x: e.clientX, y: e.clientY, b: spec.map(([k]) => ML.evalAnim(L.p[k], ltOf(L))), mid: m === 'move' ? E.midOf(L, L.start + ltOf(L)) : null }; });
     el.addEventListener('pointermove', e => {
       if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; let vals;
-      const kx = proj.w / (E.box.clientWidth || 1);
-      if (m === 'move') { const d = L.parent ? ML.parentDelta(L, L.start + ltOf(L), dx * kx, dy * kx) : { x: dx * kx, y: dy * kx }; vals = [st.b[0] + d.x, st.b[1] + d.y]; }
+      const kx = (E.box.clientWidth && E.compW() / E.box.clientWidth) || 1;
+      if (m === 'move') { // magnet garis + juga berlaku saat menggeser lewat kotak ini
+        const s = E.snapCenter(st.mid, dx * kx, dy * kx, 1 / kx), d = L.parent ? ML.parentDelta(L, L.start + ltOf(L), s.x, s.y) : s; vals = [st.b[0] + d.x, st.b[1] + d.y]; }
       else if (m === 'rot') vals = [st.b[0] + dx * 0.5];
       else if (m === 'scale') { const f = Math.exp(dx * 0.006); vals = ST.link ? [st.b[0] * f, st.b[1] * f] : [st.b[0] * f, st.b[1] * Math.exp(-dy * 0.006)]; }
       else if (m === 'anchor') vals = [st.b[0] + dx * kx, st.b[1] + dy * kx];
@@ -528,7 +529,7 @@ ML.Panels = function (E) {
       spec.forEach(([k], i) => { if (ML.setAnim(L.p[k], ltOf(L), vals[i], E.eps())) ins = true; });
       E.changed(ins); refresh();
     });
-    const end = () => { st = null; };
+    const end = () => { st = null; E.endDrag(); };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
     return el;
   }
@@ -802,6 +803,7 @@ ML.Panels = function (E) {
     host.hidden = !L || !!ST.panel; if (host.hidden) return;
     const tb = (ic, title, fn, on) => h('button', { class: 'tb' + (on ? ' on' : ''), title, 'aria-label': title, html: I(ic), onclick: fn });
     const tt = (ic, label, fn, dis) => h('button', { class: 'tt' + (dis ? ' dis' : ''), html: I(ic) + '<span>' + label + '</span>', onclick: dis ? () => ML.toast(dis) : fn });
+    const e3 = L.glb ? h('button', { class: 'e3-open', html: I('cube') + '<span>Editor 3D</span>', onclick: () => ML.editor3d(E, L) }) : null;
     const timed = L.type === 'video' || L.type === 'audio';
     const zone = ST.toolZone = E.zoneOf(L, E.P.t); // di dalam layer: pangkas/potong; di luar: panjangkan atau pindahkan ke playhead
     const lb = (ic, text, title, fn) => h('button', { class: 'tb tbwide', title, 'aria-label': title, html: I(ic) + '<span>' + text + '</span>', onclick: fn });
@@ -817,6 +819,7 @@ ML.Panels = function (E) {
       return;
     }
     const styled = L.type === 'shape' || L.type === 'text' || ((L.type === 'image' || L.type === 'video') && !L.ph3 && !L.glb);
+    if (e3) host.append(e3);
     host.append(h('div', { class: 'trow r3' }, tt('fill', 'Color & Fill', () => openPanel('color'), styled ? null : 'Color & Fill tidak tersedia untuk layer ini'),
       tt('border', 'Border & Bayangan', () => openPanel('border')), tt('layers', 'Blending & Opacity', () => openPanel('blend'))),
     h('div', { class: 'trow r4' }, tt('move', 'Move & Transform', () => openPanel('xform')),

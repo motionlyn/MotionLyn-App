@@ -1,7 +1,16 @@
-# MotionLyn (App) · v0.5.39 beta
+# MotionLyn (App) · v0.5.40 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.40
+
+- **Editor 3D** untuk layer model .glb (tombol "Editor 3D" di bawah layer): tab Model, Rig, Animasi, Material, Cahaya, Tampilan; putar/perbesar/geser kamera, sumbu X/Y/Z, grid, x-ray, wireframe, mode Hasil.
+- Rig: ketuk titik tulang lalu putar, puntir, atau geser langsung di layar; keyframe per tulang atau seluruh pose; koreksi bisa ditumpuk di atas animasi bawaan.
+- Material per bagian (warna, kekasaran, logam, pendar, sembunyikan) dan preset cahaya.
+- Magnet garis + sekarang juga berlaku saat menggeser lewat panel Move & Transform, dan menempel lebih kuat.
+- Hitbox layer punya titik tengah (hijau saat menempel); bingkai layer dengan titik jangkar kini pas di gambarnya.
+- Perbaikan: preset pose tidak lagi error pada rig tanpa tulang jari.
 
 ## Yang baru di v0.5.39
 
@@ -39,7 +48,7 @@ disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil a
 - Impor XML Alight Motion: warna grup, kecepatan grup, efek pada objek null, Repeat Line, ukuran bentuk Pie, bayangan/bingkai yang dimatikan, glow pada layer berefek, dan bingkai stiker PNG mengikuti bentuk gambar.
 - Ekspor XML kini menyimpan parameter bentuk AM (jari-jari, sudut, dan lain-lain).
 - Preset yang sudah terlanjur diimpor perlu **diimpor ulang** dari XML aslinya supaya mendapat perbaikan impor.
-- versionName `0.5.39 beta`, versionCode `539`.
+- versionName `0.5.40 beta`, versionCode `540`.
 
 ## Yang baru di v0.5.33
 - **Pinggiran seperti kaca pecah** diperbaiki: efek geser/gelombang/buram pada layer **Lift** (salin latar) sekarang memakai piksel tepi, bukan menyisakan celah yang memperlihatkan gambar di bawahnya.

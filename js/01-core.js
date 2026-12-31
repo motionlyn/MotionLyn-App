@@ -1,5 +1,5 @@
 'use strict';
-window.ML = { VERSION: '0.5.39', LABEL: '0.5.39 beta · build 4.38' };
+window.ML = { VERSION: '0.5.40', LABEL: '0.5.40 beta · build 4.39' };
 ML.isApp = !!window.AndroidBridge || location.hostname === 'appassets.androidplatform.net'; // true di APK, false di web
 (function () {
 const memLS = {};
@@ -56,6 +56,7 @@ const h = ML.h;
 
 /* ---------- ikon (garis 24x24) ---------- */
 const IC = {
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   chat: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 10h8M8 13h5"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',

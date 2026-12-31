@@ -684,3 +684,8 @@ body.desk .home-top{padding-left:max(14px,calc(50% - 450px));padding-right:max(1
 .e3-list{max-height:200px;overflow:auto;margin-top:6px;display:flex;flex-direction:column}
 .e3-li{text-align:left;border:0;background:transparent;color:var(--ink);font-size:12.5px;padding:7px 10px;border-radius:8px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .e3-li.on{background:var(--mint);color:#2a0a1d;font-weight:700}
+/* Downloader & AI HD */
+.moc-quota{display:block;width:100%;border:0;border-radius:12px;background:#dfe3ff;color:#23294d;font-size:13px;font-weight:700;padding:9px 12px;margin:2px 0 8px;text-align:left}
+.moc-bar{width:100%;height:10px;margin-top:12px;accent-color:#ff3fb0}
+.moc-img{display:block;max-width:100%;max-height:38vh;margin:12px auto 0;border-radius:12px;object-fit:contain}
+:where(:root[data-theme="dark"]) .moc-quota{background:#2f3560;color:#dfe3ff}

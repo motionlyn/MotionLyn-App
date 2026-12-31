@@ -294,19 +294,28 @@ Object.assign(ML.FXDEF, {
 ['flip3', 'transform', 'solidcolor', 'gradoverlay', 'pagecurl', 'streaks', 'spin', 'offset', 'chromakeyadv', 'wipe2', 'lensblur', 'blink'].forEach(t => ML.FX_ORDER.push(t));
 })();
 
-/* Chat global (Supabase REST + polling). Hanya memakai publishable key; keamanan diatur lewat RLS di Supabase. */
+/* Chat global (Supabase REST + polling). Hanya memakai publishable key; keamanan diatur lewat RLS & fungsi di supabase/chat_global.sql.
+   Selama SQL baru belum dijalankan, otomatis memakai tabel lama (global_chat). */
 ML.chat = (() => {
-  const h = ML.h, API = 'https://aybkkninkwxrnljnwbdq.supabase.co/rest/v1/global_chat', KEY = 'sb_publishable_c0ZqmgKIc57yVlIf84d_Vg_r7o37hve';
+  const h = ML.h, API = 'https://aybkkninkwxrnljnwbdq.supabase.co/rest/v1/', KEY = 'sb_publishable_c0ZqmgKIc57yVlIf84d_Vg_r7o37hve';
   const HD = { apikey: KEY, 'Content-Type': 'application/json' };
   const hhmm = s => { const d = new Date(s); return ML.pad(d.getHours()) + ':' + ML.pad(d.getMinutes()); };
+  let table = 'ml_chat', recheck = 0;
+  const ERR = { terlalu_cepat: 'Pelan-pelan, tunggu sebentar', terlalu_banyak: 'Chat sedang ramai / kamu terlalu sering. Coba sebentar lagi.', pesan_sama: 'Pesan yang sama baru saja dikirim', diblokir: 'Kamu diblokir dari chat', nama_tidak_valid: 'Nama 1 - 24 karakter', pesan_tidak_valid: 'Pesan 1 - 300 karakter' };
+  const device = () => { let d = ML.lsGet('ml.chatdev'); if (!d) { d = Math.random().toString(36).slice(2) + Date.now().toString(36); ML.lsSet('ml.chatdev', d); } return d; };
+  const list = t => fetch(API + t + '?select=id,nick,msg,created_at&order=id.desc&limit=60', { headers: HD });
   async function load() {
-    const r = await fetch(API + '?select=id,nick,msg,created_at&order=id.desc&limit=60', { headers: HD });
+    if (table !== 'ml_chat' && Date.now() > recheck) table = 'ml_chat';
+    let r = await list(table);
+    if (r.status === 404 && table === 'ml_chat') { table = 'global_chat'; recheck = Date.now() + 60000; r = await list(table); }
     if (!r.ok) throw new Error('Gagal memuat chat (' + r.status + ')');
     return (await r.json()).reverse();
   }
   async function send(nick, msg) {
-    const r = await fetch(API, { method: 'POST', headers: Object.assign({ Prefer: 'return=minimal' }, HD), body: JSON.stringify({ nick, msg }) });
+    const old = table === 'global_chat';
+    const r = await fetch(API + (old ? 'global_chat' : 'rpc/ml_chat_kirim'), { method: 'POST', headers: old ? Object.assign({ Prefer: 'return=minimal' }, HD) : HD, body: JSON.stringify(old ? { nick, msg } : { p_nick: nick, p_msg: msg, p_device: device() }) });
     if (!r.ok) throw new Error('Gagal mengirim (' + r.status + ')');
+    if (!old) { const j = await r.json(); if (j && j.error) throw new Error(ERR[j.error] || 'Gagal mengirim: ' + j.error); }
   }
   function open() {
     let timer = 0, lastId = -1, busy = false, lastSend = 0, closed = false;

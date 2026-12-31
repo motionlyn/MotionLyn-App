@@ -25,9 +25,12 @@ import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
@@ -38,6 +41,7 @@ public class MainActivity extends Activity {
     private static final String DIR = "MotionLynApp";
 
     private WebView web;
+    private final ExecutorService net = Executors.newFixedThreadPool(3);
     private HyperNative hyper;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingPermission;
@@ -88,6 +92,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 // Proxy native untuk impor "Link AM" (lihat AmNet.java)
                 if (HOST.equals(r.getUrl().getHost()) && AmNet.matches(r.getUrl())) return AmNet.handle(r);
+                if (HOST.equals(r.getUrl().getHost()) && MocNet.matches(r.getUrl())) return MocNet.handle(r);
                 return loader.shouldInterceptRequest(r.getUrl());
             }
 
@@ -327,6 +332,45 @@ public class MainActivity extends Activity {
     private class NativeSave {
         /** Varian APK yang terpasang (universal/64bit/32bit/lollipop), dipakai pengecek update. */
         @JavascriptInterface public String variant() { return getString(R.string.ml_variant); }
+
+        // ---------- Downloader & AI HD (js/39-mochilyn.js, MocNet.java) ----------
+        private ByteArrayOutputStream upBuf;
+
+        @JavascriptInterface public void netRequest(String id, String method, String url, String auth, String body) {
+            net.execute(() -> reply(id, MocNet.request(method, url, auth, body)));
+        }
+        @JavascriptInterface public void netUpBegin() { upBuf = new ByteArrayOutputStream(); }
+        @JavascriptInterface public boolean netUpChunk(String b64) {
+            try {
+                byte[] b = Base64.decode(b64, Base64.DEFAULT);
+                if (upBuf == null || upBuf.size() + b.length > 50 * 1024 * 1024) { upBuf = null; return false; }
+                upBuf.write(b, 0, b.length);
+                return true;
+            } catch (Throwable e) { upBuf = null; return false; }
+        }
+        @JavascriptInterface public void netUpSend(String id, String name, String mime) {
+            final ByteArrayOutputStream data = upBuf;
+            upBuf = null;
+            net.execute(() -> reply(id, data == null ? new MocNet.Reply(0, new byte[0]) : MocNet.upload(data.toByteArray(), name, mime)));
+        }
+        private void reply(String id, MocNet.Reply r) {
+            if (id == null || !id.matches("[a-z0-9]{1,40}")) return;
+            final String js = "window.__mocNet&&window.__mocNet('" + id + "'," + r.status + ",'" + Base64.encodeToString(r.body, Base64.NO_WRAP) + "')";
+            runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
+        }
+        /** Unduh link hasil ke Download/MotionLynApp lewat pengelola unduhan Android. */
+        @JavascriptInterface public String download(String url, String name) {
+            try {
+                if (url == null || !url.startsWith("https://")) return "link tidak valid";
+                String safe = name == null || name.isEmpty() ? "MotionLyn" : name.replaceAll("[\\\\/:*?\"<>|]", "_");
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+                r.setTitle(safe);
+                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, DIR + "/" + safe);
+                ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+                return "ok";
+            } catch (Exception e) { return String.valueOf(e.getMessage()); }
+        }
 
         @JavascriptInterface public String saveBegin(String name, String mime) {
             try { openSave(name, mime); return "ok"; }

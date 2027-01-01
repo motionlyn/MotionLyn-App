@@ -93,7 +93,8 @@ ML.Editor = function (proj) {
     const url = URL.createObjectURL(rec.blob), vid = h('video', { class: 'pv-vid', playsinline: '', preload: 'auto' });
     ST.pre = { rec, url, vid }; vid.onloadedmetadata = () => P.extSeek(); vid.onerror = () => { ML.toast('Video hasil render tidak bisa diputar'); stopPre(); };
     P.pauseAll(); P.ext = vid; vid.src = url; box.append(vid); box.classList.add('pre');
-    preBar.innerHTML = I('lock') + '<span>' + preName(rec) + ' aktif · Buka kunci</span>'; preBar.hidden = false;
+    preBar.innerHTML = I('lock'); preBar.title = preName(rec) + ' aktif · ketuk untuk buka kunci'; preBar.setAttribute('aria-label', preBar.title); preBar.hidden = false;
+    ML.toast(preName(rec) + ' aktif. Ketuk gembok oranye di kiri untuk membuka kunci.', 2600);
     updHist(); buildLanes(); renderBar(); draw();
   }
   function stopPre(quiet) {
@@ -188,11 +189,12 @@ ML.Editor = function (proj) {
   function drawOverlay(t) {
     const g = ov.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, ov.width, ov.height);
     const k = box.clientWidth / vw(), dpr = window.devicePixelRatio || 1, ox = box.offsetLeft, oy = box.offsetTop; // k = piksel CSS per satuan komposisi
-    const frame = (L, handle) => {
+    const frame = (L, handle, plain) => {
       const q = ML.geom(L, t), m = midPt(q), hw = q.w * q.sx * k / 2, hh = q.h * q.sy * k / 2; // posisi bingkai di dalam area preview
       g.save(); g.scale(dpr, dpr); g.translate(ox + m.x * k, oy + m.y * k); g.rotate(q.rot);
-      g.strokeStyle = L.locked ? '#ff7a45' : '#ff3fb0'; g.lineWidth = 1; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
-      if (handle && !L.locked) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 8, 0, Math.PI * 2); g.fill(); g.stroke(); }
+      g.strokeStyle = locked(L) ? '#ff7a45' : '#ff3fb0'; g.lineWidth = 1; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
+      if (plain) { g.restore(); return; }
+      if (handle && !locked(L)) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 8, 0, Math.PI * 2); g.fill(); g.stroke(); }
       // titik tengah hitbox: patokan untuk dipaskan ke garis +; berubah hijau saat menempel
       const hit = handle && ST.guide && (ST.guide.x || ST.guide.y);
       g.beginPath(); g.arc(0, 0, 3, 0, Math.PI * 2); g.fillStyle = hit ? '#3df5c0' : g.strokeStyle; g.fill(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = .8; g.stroke();
@@ -210,8 +212,11 @@ ML.Editor = function (proj) {
       line(W / 2, 0, W / 2, H, hit.x); line(0, H / 2, W, H / 2, hit.y);
       g.restore();
     }
-    if (ST.mm) { /* v3.87: mode pilih banyak layer -> tiap layer terpilih punya garis media (bingkai) pink, tanpa pegangan */
-      for (const id of ST.multi) { const M = proj.layers.find(l => l.id === id); if (M && M.type !== 'audio' && !M.hidden && inRange(M, t)) frame(M, false); }
+    if (ST.mm) { /* pilih banyak: bingkai tipis tiap layer terpilih, dipotong di dalam komposisi (tanpa titik); disembunyikan saat diputar */
+      if (P.playing) return;
+      g.save(); g.beginPath(); g.rect(ox * dpr - 1, oy * dpr - 1, box.clientWidth * dpr + 2, box.clientHeight * dpr + 2); g.clip();
+      for (const id of ST.multi) { const M = proj.layers.find(l => l.id === id); if (M && M.type !== 'audio' && !M.hidden && inRange(M, t)) frame(M, false, true); }
+      g.restore();
       return;
     }
     const L = sel(); if (!L || L.type === 'audio' || !inRange(L, t)) return;
@@ -221,7 +226,12 @@ ML.Editor = function (proj) {
   const toComp = e => { const r = box.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * vw(), y: (e.clientY - r.top) / r.height * vh(), k: r.width / vw() }; };
   const ptrs = new Map(); let pm = null;
   ov.addEventListener('pointerdown', e => {
-    if (ST.pre) { const c = toComp(e); if (proj.layers.some(q => q.type !== 'audio' && !q.hidden && inRange(q) && ML.hit(q, P.t, c.x, c.y))) askUnlock(); return; }
+    if (ST.pre) { // terkunci: hanya memilih untuk melihat hitbox, tidak bisa digeser
+      const c = toComp(e), hit = q => inView(q) && q.type !== 'audio' && !q.hidden && inRange(q) && ML.hit(q, P.t, c.x, c.y), S = sel();
+      const q = S && hit(S) ? S : proj.layers.slice().reverse().find(hit);
+      if (!q) { if (!ST.mm) select(null); } else if (ST.mm) toggleMulti(q.id); else if (q.id !== ST.sel) select(q.id); else ML.toast('Terkunci selama ' + preName(ST.pre.rec) + ' aktif');
+      return;
+    }
     ov.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const L = sel();
     if (ptrs.size === 2 && L && !L.locked && inRange(L)) {
@@ -340,8 +350,8 @@ ML.Editor = function (proj) {
       else { drawWave(c, null, L, it); ML.media.peaks(it).then(pk => { if (pk && c.isConnected) drawWave(c, it.peaks || pk, L, it); }); }
     }
     clip.append(h('span', { class: 'clip-name' }, locked(L) ? h('i', { html: I('lock') }) : null, L.name));
-    if (on && !L.locked) clip.append(h('i', { class: 'hdl l' }), h('i', { class: 'hdl r' }));
-    if (on && !L.locked && (L.type === 'image' || L.type === 'video' || L.type === 'audio') && L.dur * pps >= 110) clip.append(h('button', { class: 'clip-act', title: 'Ganti media', html: I('swap') + '<span>Ganti</span>', onclick: e => { e.stopPropagation(); PN.replaceSheet(L); } }));
+    if (on && !locked(L)) clip.append(h('i', { class: 'hdl l' }), h('i', { class: 'hdl r' }));
+    if (on && !locked(L) && (L.type === 'image' || L.type === 'video' || L.type === 'audio') && L.dur * pps >= 110) clip.append(h('button', { class: 'clip-act', title: 'Ganti media', html: I('swap') + '<span>Ganti</span>', onclick: e => { e.stopPropagation(); PN.replaceSheet(L); } }));
     if (on && L.type === 'group' && L.dur * pps >= 70) clip.append(h('button', { class: 'clip-act', title: 'Buka grup', html: I('layers') + '<span>Buka</span>', onclick: e => { e.stopPropagation(); openGroup(L.id); } }));
     if (on) kfTimes(L).forEach(t => { const foc = !!kfFocus(L), d = h('i', { class: 'kfd' + (foc ? ' kff' : ''), html: I('diamond'), style: { left: t * pps - (foc ? 5 : 6) + 'px' } }); d.dataset.t = t; clip.append(d); });
     return h('div', { class: 'row' }, clip);
@@ -405,11 +415,11 @@ ML.Editor = function (proj) {
     if (tp.size === 2) { const [a, b] = [...tp.values()]; drag = { mode: 'zoom', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, pps0: ST.pps }; return; }
     const clip = e.target.closest('.clip'), L = clip && proj.layers.find(l => l.id === clip.dataset.id);
     drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: P.t, moved: false, L, mode: 'scrub', onRuler: e.target === ruler, kfd: e.target.closest('.kfd') };
-    if (drag.kfd && drag.kfd.classList.contains('kff') && L && !L.locked) { // geser keyframe properti
+    if (drag.kfd && drag.kfd.classList.contains('kff') && L && !locked(L)) { // geser keyframe properti
       const kt = +drag.kfd.dataset.t; drag.mode = 'kfmove'; drag.kt = kt;
       drag.keys = kfFocus(L).flatMap(a => a.k.filter(k => Math.abs(k.t - kt) < 0.0006).map(k => ({ a, k })));
     }
-    if (L && L.id === ST.sel && !L.locked && !drag.kfd) {
+    if (L && L.id === ST.sel && !locked(L) && !drag.kfd) {
       drag.mode = e.target.classList.contains('hdl') ? (e.target.classList.contains('l') ? 'trimL' : 'trimR') : 'move';
       drag.s0 = L.start; drag.d0 = L.dur; drag.tr0 = L.trimIn;
     }
@@ -481,12 +491,11 @@ ML.Editor = function (proj) {
     }
     if (ST.mm) {
       const n = ST.multi.length, mb = (t, fn, cls) => h('button', { class: 'mb-btn ' + (cls || ''), text: t, onclick: fn });
-      mbar.append(h('span', { class: 'mb-n', text: n + ' dipilih' }), mb('Semua', selectAll), mb('Grupkan', groupMulti, n ? '' : 'dis'), mb('Duplikat', dupMulti, n ? '' : 'dis'), mb('Hapus', delMulti, n ? 'dis2' : 'dis'), mb('Selesai', () => multiMode(false), 'done'));
+      mbar.append(h('span', { class: 'mb-n', text: n + ' dipilih' }), mb('Semua', selectAll), mb('Grupkan', groupMulti, n && !ST.pre ? '' : 'dis'), mb('Duplikat', dupMulti, n && !ST.pre ? '' : 'dis'), mb('Hapus', delMulti, n && !ST.pre ? 'dis2' : 'dis'), mb('Selesai', () => multiMode(false), 'done'));
     }
     fab.hidden = !!ST.sel || ST.mm || !!ST.pre;
   }
   function multiMode(on, firstId) {
-    if (on && ST.pre) return askUnlock();
     ST.mm = !!on; ST.multi = on && firstId ? [firstId] : []; ST.kf = null;
     if (on) { ST.sel = null; if (ST.panel) PN.closePanel(); }
     renderBar(); buildLanes(); draw();
@@ -507,7 +516,11 @@ ML.Editor = function (proj) {
     return G;
   }
   function groupMulti() {
-    const G = groupLayers(multiLayers()); if (!G) return;
+    if (ST.pre) return askUnlock();
+    const all = multiLayers(), free = all.filter(l => !l.locked);
+    if (all.length && !free.length) { ML.toast('Layer terkunci tidak bisa digabung'); return; }
+    const G = groupLayers(free); if (!G) return;
+    if (free.length < all.length) setTimeout(() => ML.toast((all.length - free.length) + ' layer terkunci tidak ikut digabung', 3000), 1800);
     ST.mm = false; ST.multi = []; ST.sel = G.id; renderBar(); changed(true); ML.toast('Grup dibuat. Buka lewat tombol “Buka” atau menu layer.');
   }
   function groupSel() { const L = sel(); if (!L || !guard(L)) return; const G = groupLayers([L]); if (!G) return; ST.sel = G.id; renderBar(); changed(true); }
@@ -569,10 +582,12 @@ ML.Editor = function (proj) {
   }
   function relink(map) { map.forEach(nid => { const c = proj.layers.find(l => l.id === nid); if (c && c.parent && map.has(c.parent)) c.parent = map.get(c.parent); }); }
   function dupMulti() {
+    if (ST.pre) return askUnlock();
     const ls = multiLayers(); if (!ls.length) return; cp();
     const map = new Map(), made = ls.map(l => dupTree(l, undefined, map).id); relink(map); ST.multi = made; renderBar(); changed(true);
   }
   function delMulti() {
+    if (ST.pre) return askUnlock();
     const ls = multiLayers().filter(l => !l.locked); if (!ls.length) { ML.toast('Pilih layer yang tidak terkunci'); return; }
     cp(); const rm = new Set(); ls.forEach(l => { rm.add(l.id); descIds(l.id).forEach(i => rm.add(i)); });
     rm.forEach(id => { const e = ML.media.els.get(id); if (e) e.pause(); });
@@ -582,14 +597,13 @@ ML.Editor = function (proj) {
 
   /* ================= seleksi / toolbar ================= */
   function select(id) {
-    if (ST.pre) { if (id) askUnlock(id); return; }
     if (ST.mm) { if (id) toggleMulti(id); return; }
     ST.sel = id; ST.kf = null; buildLanes();
     if (ST.panel) { if (!id) PN.closePanel(); else { PN.renderTop(); PN.rebuild(); } }
     renderBar(); draw();
   }
   function renderBar() { PN.renderTop(); PN.renderTools(); renderGM(); layoutPv(); }
-  function toggleLock() { const L = sel(); if (!L) return; cp(); L.locked = !L.locked; if (L.locked && ST.panel) PN.closePanel(); buildLanes(); renderBar(); draw(); scheduleSave(); }
+  function toggleLock() { if (ST.pre) return askUnlock(); const L = sel(); if (!L) return; cp(); L.locked = !L.locked; if (L.locked && ST.panel) PN.closePanel(); buildLanes(); renderBar(); draw(); scheduleSave(); }
   function toggleHide() { const L = sel(); if (!L || !guard(L)) return; cp(); L.hidden = !L.hidden; P.syncMedia(false); buildLanes(); renderBar(); draw(); scheduleSave(); }
   function toggleMute() { const L = sel(); if (!L || !guard(L)) return; cp(); L.muted = !L.muted; ML.audio.setVolume(ML.media.el(L), L); renderBar(); scheduleSave(); }
   function trimStart() {
@@ -640,7 +654,7 @@ ML.Editor = function (proj) {
       else if (k.start + k.dur > t + 0.02) { const K = ML.splitLayer(proj, k, t); if (!K) return; K.gid = B.id; if (k.type === 'group') splitKids(k, K, t); }
     });
   }
-  function dupSel() { const L = sel(); if (!L) return; cp(); const C = dupTree(L); select(C.id); scheduleSave(); }
+  function dupSel() { if (ST.pre) return askUnlock(); const L = sel(); if (!L) return; cp(); const C = dupTree(L); select(C.id); scheduleSave(); }
   function moveSel(d) {
     const L = sel(); if (!L || !guard(L)) return; const i = proj.layers.indexOf(L), j = i + d;
     if (j < 0 || j >= proj.layers.length) return; cp(); proj.layers.splice(i, 1); proj.layers.splice(j, 0, L); changed(true);

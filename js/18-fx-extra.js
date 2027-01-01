@@ -318,12 +318,12 @@ ML.chat = (() => {
     if (!old) { const j = await r.json(); if (j && j.error) throw new Error(ERR[j.error] || 'Gagal mengirim: ' + j.error); }
   }
   function open() {
-    let timer = 0, lastId = -1, busy = false, lastSend = 0, closed = false;
+    let timer = 0, lastId = -1, busy = false, lastSend = 0, closed = false, onSize = null;
     ML.sheet('Chat Global (beta)', (body, close) => {
-      const list = h('div', { style: { height: '46vh', overflowY: 'auto', padding: '4px 2px', display: 'flex', flexDirection: 'column', gap: '8px' } });
+      const list = h('div', { class: 'chat-list' });
       const nick = h('input', { class: 'txt', type: 'text', placeholder: 'Nama kamu', maxlength: 24, value: ML.lsGet('ml.nick') || '' });
       const msg = h('input', { class: 'txt', type: 'text', placeholder: 'Tulis pesan…', maxlength: 300 });
-      const status = h('div', { class: 'info', style: { margin: '0 0 6px' }, text: 'Memuat…' });
+      const status = h('div', { class: 'info', style: { margin: '0' }, text: 'Memuat…' });
       const bubble = m => {
         const mine = m.nick === (ML.lsGet('ml.nick') || '');
         return h('div', { style: { alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', background: mine ? '#ff3fb0' : '#fff', color: '#2a1233', borderRadius: '14px', padding: '8px 12px', boxShadow: '0 1px 2px rgba(0,0,0,.12)', wordBreak: 'break-word', fontSize: '14.5px' } },
@@ -349,10 +349,12 @@ ML.chat = (() => {
       }
       msg.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
       nick.addEventListener('change', () => { ML.lsSet('ml.nick', nick.value.trim()); lastId = -1; refresh(); });
-      body.append(status, list, h('div', { class: 'lbl', style: { margin: '10px 0 0' }, text: 'Nama' }), nick, h('div', { class: 'lbl', style: { margin: '10px 0 0' }, text: 'Pesan' }), msg,
-        h('button', { class: 'btn primary wide', text: 'Kirim', onclick: go }));
+      body.append(status, list,
+        h('div', { class: 'chat-row' }, h('span', { class: 'lbl', style: { margin: '0' }, text: 'Nama' }), nick),
+        h('div', { class: 'chat-row' }, msg, h('button', { class: 'btn primary', text: 'Kirim', onclick: go })));
+      onSize = () => { list.scrollTop = list.scrollHeight; }; window.addEventListener('resize', onSize); // keyboard muncul: tetap di pesan terbaru
       refresh(); timer = setInterval(refresh, 3000);
-    }, { onClose: () => { closed = true; clearInterval(timer); } });
+    }, { cls: 'full', onClose: () => { closed = true; clearInterval(timer); window.removeEventListener('resize', onSize); } });
   }
   return { open };
 })();

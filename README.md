@@ -1,7 +1,15 @@
-# MotionLyn (App) · v0.5.41 beta
+# MotionLyn (App) · v0.5.42 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.42
+
+- **Update di dalam aplikasi**: APK diunduh dan dipasang langsung (pertama kali Android meminta izin "Izinkan dari sumber ini"). Berlaku untuk update sesudah versi ini.
+- **Pre-render / Pre-Export aktif**: layer tetap bisa dipilih untuk melihat hitbox (bingkai oranye), tetapi tidak bisa digeser, digabung, diduplikat, atau dihapus. Layer yang dikunci satu per satu juga tidak ikut digabung.
+- Tombol "Buka kunci" kini gembok oranye bulat kecil di kiri preview.
+- Pilih banyak layer lebih rapi: bingkai tipis di dalam video (hilang saat diputar), penanda di daftar layer tidak lagi garis pink tebal.
+- **Chat global** layar penuh.
 
 ## Yang baru di v0.5.41
 
@@ -55,7 +63,7 @@ disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil a
 - Impor XML Alight Motion: warna grup, kecepatan grup, efek pada objek null, Repeat Line, ukuran bentuk Pie, bayangan/bingkai yang dimatikan, glow pada layer berefek, dan bingkai stiker PNG mengikuti bentuk gambar.
 - Ekspor XML kini menyimpan parameter bentuk AM (jari-jari, sudut, dan lain-lain).
 - Preset yang sudah terlanjur diimpor perlu **diimpor ulang** dari XML aslinya supaya mendapat perbaikan impor.
-- versionName `0.5.41 beta`, versionCode `541`.
+- versionName `0.5.42 beta`, versionCode `542`.
 
 ## Yang baru di v0.5.33
 - **Pinggiran seperti kaca pecah** diperbaiki: efek geser/gelombang/buram pada layer **Lift** (salin latar) sekarang memakai piksel tepi, bukan menyisakan celah yang memperlihatkan gambar di bawahnya.

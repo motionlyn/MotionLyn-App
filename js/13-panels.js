@@ -789,6 +789,10 @@ ML.Panels = function (E) {
       if (ST.panel.kind === 'fx') top.append(ib('plus', 'Tambahkan efek', () => effectBrowser(E.sel())), ib('copyAll', 'Salin semua efek', () => fxCopy(E.sel())), ib('paste', 'Tempel efek', () => fxPaste(E.sel())));
       return;
     }
+    if (L && E.ST.pre) { // terkunci: hanya nama + buka kunci (tanpa duplikat / hapus / menu)
+      top.append(ib('back', 'Batal pilih layer', () => E.select(null)), h('div', { class: 'top-title', text: L.name }), ib('unlock', 'Buka kunci', () => E.askUnlock(L.id)));
+      return;
+    }
     if (L) {
       const nm = h('input', { class: 'ed-name', type: 'text', value: L.name, oninput: e => { E.cp('nm' + L.id); L.name = e.target.value; E.scheduleSave(); }, onchange: () => E.buildLanes() });
       top.append(ib('back', 'Batal pilih layer', () => E.select(null)), nm, ib('copy', 'Duplikat layer', E.dupSel), ib('trash', 'Hapus layer', E.delSel), ib('more', 'Menu layer', layerMenu));
@@ -800,7 +804,7 @@ ML.Panels = function (E) {
   }
   function renderTools() {
     const L = E.sel(), host = E.tools; host.replaceChildren();
-    host.hidden = !L || !!ST.panel; if (host.hidden) return;
+    host.hidden = !L || !!ST.panel || !!ST.pre; if (host.hidden) return;
     const tb = (ic, title, fn, on) => h('button', { class: 'tb' + (on ? ' on' : ''), title, 'aria-label': title, html: I(ic), onclick: fn });
     const tt = (ic, label, fn, dis) => h('button', { class: 'tt' + (dis ? ' dis' : ''), html: I(ic) + '<span>' + label + '</span>', onclick: dis ? () => ML.toast(dis) : fn });
     const e3 = L.glb ? h('button', { class: 'e3-open', html: I('cube') + '<span>Editor 3D</span>', onclick: () => ML.editor3d(E, L) }) : null;

@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private static final String DIR = "MotionLynApp";
 
     private WebView web;
+    private Updater updater;
     private final ExecutorService net = Executors.newFixedThreadPool(3);
     private HyperNative hyper;
     private ValueCallback<Uri[]> fileCallback;
@@ -84,6 +85,7 @@ public class MainActivity extends Activity {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         hyper = new HyperNative(this);
+        updater = new Updater(this, web);
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.addJavascriptInterface(new NativeSave(), "MotionLynNative"); // dipakai ML.saveBlob (js/01-core.js) agar nama file MotionLyn... terpakai
 
@@ -358,6 +360,11 @@ public class MainActivity extends Activity {
             final String js = "window.__mocNet&&window.__mocNet('" + id + "'," + r.status + ",'" + Base64.encodeToString(r.body, Base64.NO_WRAP) + "')";
             runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
         }
+        // ---------- update di dalam aplikasi (js/35-update.js, Updater.java) ----------
+        @JavascriptInterface public String updateDownload(String url) { return updater.download(url); }
+        @JavascriptInterface public void updateCancel() { updater.cancel(); }
+        @JavascriptInterface public String updateInstall() { return updater.install(); }
+
         /** Unduh link hasil ke Download/MotionLynApp lewat pengelola unduhan Android. */
         @JavascriptInterface public String download(String url, String name) {
             try {
@@ -434,7 +441,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onPause() { super.onPause(); web.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); closeStoragePromptIfGranted(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); closeStoragePromptIfGranted(); if (updater != null) updater.onResume(); }
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         if (storageDialog != null && storageDialog.isShowing()) storageDialog.dismiss();

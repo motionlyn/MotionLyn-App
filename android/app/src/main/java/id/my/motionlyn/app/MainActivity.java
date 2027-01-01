@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private Updater updater;
+    private MediaLib mediaLib;
     private final ExecutorService net = Executors.newFixedThreadPool(3);
     private HyperNative hyper;
     private ValueCallback<Uri[]> fileCallback;
@@ -86,6 +87,7 @@ public class MainActivity extends Activity {
 
         hyper = new HyperNative(this);
         updater = new Updater(this, web);
+        mediaLib = new MediaLib(this, web);
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.addJavascriptInterface(new NativeSave(), "MotionLynNative"); // dipakai ML.saveBlob (js/01-core.js) agar nama file MotionLyn... terpakai
 
@@ -95,6 +97,7 @@ public class MainActivity extends Activity {
                 // Proxy native untuk impor "Link AM" (lihat AmNet.java)
                 if (HOST.equals(r.getUrl().getHost()) && AmNet.matches(r.getUrl())) return AmNet.handle(r);
                 if (HOST.equals(r.getUrl().getHost()) && MocNet.matches(r.getUrl())) return MocNet.handle(r);
+                if (HOST.equals(r.getUrl().getHost()) && MediaLib.matches(r.getUrl())) return MediaLib.handle(getApplicationContext(), r);
                 return loader.shouldInterceptRequest(r.getUrl());
             }
 
@@ -365,6 +368,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void updateCancel() { updater.cancel(); }
         @JavascriptInterface public String updateInstall() { return updater.install(); }
 
+        /* galeri perangkat untuk panel tambah layer (lihat MediaLib.java) */
+        @JavascriptInterface public boolean mediaHas(String type) { return mediaLib.has(type); }
+        @JavascriptInterface public void mediaRequest(final String type) { runOnUiThread(() -> mediaLib.request(type)); }
+        @JavascriptInterface public void mediaList(String id, String type) { mediaLib.list(id, type); }
+
         /** Unduh link hasil ke Download/MotionLynApp lewat pengelola unduhan Android. */
         @JavascriptInterface public String download(String url, String name) {
             try {
@@ -425,8 +433,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] p, int[] r) {
-        if (req == REQ_STORAGE) {
+        if (req == MediaLib.REQ_MEDIA) {
+            mediaLib.notifyPermission();
+        } else if (req == REQ_STORAGE) {
             closeStoragePromptIfGranted();
+            mediaLib.notifyPermission();
         } else if (req == REQ_PERM && pendingPermission != null) {
             pendingPermission.grant(pendingPermission.getResources());
             pendingPermission = null;

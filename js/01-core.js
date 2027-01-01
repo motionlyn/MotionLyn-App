@@ -1,5 +1,5 @@
 'use strict';
-window.ML = { VERSION: '0.5.42', LABEL: '0.5.42 beta · build 4.41' };
+window.ML = { VERSION: '0.5.43', LABEL: '0.5.43 beta · build 4.42' };
 ML.isApp = !!window.AndroidBridge || location.hostname === 'appassets.androidplatform.net'; // true di APK, false di web
 (function () {
 const memLS = {};
@@ -14,8 +14,15 @@ ML.uiMode = () => ML.lsGet('ml.ui') === 'desk' ? 'desk' : 'mobile';
 ML.themeNow = () => { const v = ML.lsGet('ml.theme'); return v === 'dark' || v === 'light' ? v : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); };
 ML.densityNow = () => ML.lsGet('ml.density') === 'normal' ? 'normal' : 'compact';
 ML.setDensity = d => { ML.lsSet('ml.density', d); ML.applyTheme(); window.dispatchEvent(new Event('resize')); };
+/* warna tema: 'pink' (bawaan) atau 'green' (biru dongker + hijau mint) */
+ML.accentNow = () => ML.lsGet('ml.accent') === 'green' ? 'green' : 'pink';
+let accentHex = '';
+ML.accentColor = () => accentHex || (accentHex = getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() || '#ff3fb0');
+ML.setAccent = a => { ML.lsSet('ml.accent', a); ML.applyTheme(); window.dispatchEvent(new Event('resize')); ML.toast(a === 'green' ? 'Tema hijau' : 'Tema pink', 1500); };
 ML.applyTheme = () => {
   document.documentElement.setAttribute('data-density', ML.densityNow());
+  document.documentElement.setAttribute('data-accent', ML.accentNow()); accentHex = '';
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', ML.accentNow() === 'green' ? '#171923' : '#1d0f26');
   const t = ML.themeNow(), de = document.documentElement;
   de.setAttribute('data-theme', t); de.style.colorScheme = t;
 };

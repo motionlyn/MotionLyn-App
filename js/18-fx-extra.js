@@ -326,7 +326,7 @@ ML.chat = (() => {
       const status = h('div', { class: 'info', style: { margin: '0' }, text: 'Memuat…' });
       const bubble = m => {
         const mine = m.nick === (ML.lsGet('ml.nick') || '');
-        return h('div', { style: { alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', background: mine ? '#ff3fb0' : '#fff', color: '#2a1233', borderRadius: '14px', padding: '8px 12px', boxShadow: '0 1px 2px rgba(0,0,0,.12)', wordBreak: 'break-word', fontSize: '14.5px' } },
+        return h('div', { style: { alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', background: mine ? 'var(--mint)' : '#fff', color: '#2a1233', borderRadius: '14px', padding: '8px 12px', boxShadow: '0 1px 2px rgba(0,0,0,.12)', wordBreak: 'break-word', fontSize: '14.5px' } },
           h('div', { style: { fontSize: '11.5px', opacity: '.65', fontWeight: '700', marginBottom: '2px' }, text: m.nick + ' · ' + hhmm(m.created_at) }), h('div', { text: m.msg }));
       };
       async function refresh() {

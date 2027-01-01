@@ -192,7 +192,7 @@ ML.Editor = function (proj) {
     const frame = (L, handle, plain) => {
       const q = ML.geom(L, t), m = midPt(q), hw = q.w * q.sx * k / 2, hh = q.h * q.sy * k / 2; // posisi bingkai di dalam area preview
       g.save(); g.scale(dpr, dpr); g.translate(ox + m.x * k, oy + m.y * k); g.rotate(q.rot);
-      g.strokeStyle = locked(L) ? '#ff7a45' : '#ff3fb0'; g.lineWidth = 1; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
+      g.strokeStyle = locked(L) ? '#ff7a45' : ML.accentColor(); g.lineWidth = 1; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
       if (plain) { g.restore(); return; }
       if (handle && !locked(L)) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 8, 0, Math.PI * 2); g.fill(); g.stroke(); }
       // titik tengah hitbox: patokan untuk dipaskan ke garis +; berubah hijau saat menempel
@@ -382,7 +382,7 @@ ML.Editor = function (proj) {
       const m = Math.floor(t / 60), s = t - m * 60;
       g.fillText(step < 1 ? m + ':' + ML.pad(Math.floor(s)) + '.' + String(Math.round((s % 1) * 100)).padStart(2, '0') : m + ':' + ML.pad(Math.round(s)), x + 3, 11);
     }
-    g.fillStyle = '#ff3fb0';
+    g.fillStyle = ML.accentColor();
     proj.markers.forEach(m => { const x = W / 2 + (m.t - P.t) * pps; if (x < -10 || x > W + 10) return; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 9, 5); g.lineTo(x, 10); g.closePath(); g.fillRect(x - 1, 0, 2, H); g.fill(); });
   }
   /* v3.49: playhead putih = belum pas; pink/magenta = tepat di penanda (toleransi setengah frame, sama dengan tombol penanda berikutnya/sebelumnya) */
@@ -602,7 +602,7 @@ ML.Editor = function (proj) {
     if (ST.panel) { if (!id) PN.closePanel(); else { PN.renderTop(); PN.rebuild(); } }
     renderBar(); draw();
   }
-  function renderBar() { PN.renderTop(); PN.renderTools(); renderGM(); layoutPv(); }
+  function renderBar() { if (ML.addPanel) ML.addPanel.close(); PN.renderTop(); PN.renderTools(); renderGM(); layoutPv(); }
   function toggleLock() { if (ST.pre) return askUnlock(); const L = sel(); if (!L) return; cp(); L.locked = !L.locked; if (L.locked && ST.panel) PN.closePanel(); buildLanes(); renderBar(); draw(); scheduleSave(); }
   function toggleHide() { const L = sel(); if (!L || !guard(L)) return; cp(); L.hidden = !L.hidden; P.syncMedia(false); buildLanes(); renderBar(); draw(); scheduleSave(); }
   function toggleMute() { const L = sel(); if (!L || !guard(L)) return; cp(); L.muted = !L.muted; ML.audio.setVolume(ML.media.el(L), L); renderBar(); scheduleSave(); }
@@ -716,16 +716,132 @@ ML.Editor = function (proj) {
   }
 
   /* ================= tambah layer ================= */
+  /* ================= panel tambah layer ================= */
+  const addApi = {
+    root: edEl, tl, proj, desk: () => ST.desk,
+    freehand: () => openDraw('freehand'), vector: () => openDraw('vector'),
+    addText, addShape: addShapeDef, addAmShape, addK3, addAdjust, addPhoto3d, addCombo, sampleSheet, emptyGroup, insertProject, addItems,
+    addGlb: () => addGlb(), addMap: () => addGlb(true), backdrop: () => addShape('rect', true), record: () => ML.recorder(addRecorded), goHome: () => exit()
+  };
   function addSheet() {
     if (ST.pre) return askUnlock();
-    ML.sheet('Tambah layer', (body, close) => {
-      const o = (ic, label, fn) => h('button', { class: 'add-btn', html: I(ic) + '<span>' + label + '</span>', onclick: () => { close(); fn(); } });
-      body.append(h('div', { class: 'add-grid' },
-        o('video', 'Video', () => addMedia('video/*', 'video')), o('image', 'Foto', () => addMedia('image/*', 'image')), o('audio', 'Audio', () => addMedia('', 'audio')), o('mic', 'Rekam audio', () => ML.recorder(addRecorded)),
-        o('text', 'Teks', addText), o('shape', 'Bentuk', shapeSheet), o('film', 'Latar warna', () => addShape('rect', true)),
-        o('copy', 'Salin latar (penyesuaian)', addAdjust), o('layers', 'Null object', () => addK3('null')), o('film', 'Kamera', () => addK3('camera')), o('image', 'Foto 3D (experimental)', addPhoto3d), o('layers', 'Model 3D (beta)', addGlb), o('film', 'Map 3D (beta)', () => addGlb(true)), o('layers', 'Model + Map 3D (experimental)', addCombo), ...(ML.editVer() === 'am' ? [o('image', 'Media contoh AM', sampleSheet)] : [])));
-    });
+    if (ST.mm) multiMode(false);
+    P.pause();
+    ML.addPanel.open(addApi);
   }
+  const nextName = base => { let n = 1; while (proj.layers.some(l => l.name === base + ' ' + n)) n++; return base + ' ' + n; };
+  /** bentuk dari panel: bawaan (bisa diatur sudutnya) atau path -100..100 */
+  function addShapeDef(def) {
+    const L = ML.makeLayer(proj, 'shape', { name: nextName('Bentuk'), start: P.t });
+    L.shape.kind = def.kind || 'path';
+    if (!def.kind) L.shape.path = { d: def.d, bw: 100, bh: 100 };
+    if (def.radius) L.shape.radius = Math.round(L.bw * def.radius);
+    pushLayer(L);
+  }
+  function addAmShape(d) {
+    const L = ML.makeLayer(proj, 'shape', { name: nextName(d.name), start: P.t });
+    const p = {}; d.params.forEach(q => { p[q.id] = q.pt ? { x: q.def.x, y: q.def.y } : q.def; });
+    L.shape.am = { id: d.key, p }; pushLayer(L);
+  }
+  function emptyGroup() {
+    const G = ML.makeLayer({ w: vw(), h: vh() }, 'group', { name: nextName('Grup'), start: P.t, bw: vw(), bh: vh() });
+    pushLayer(G); ML.toast('Grup kosong dibuat. Tekan “Buka” untuk mengisinya.', 2600);
+  }
+  /** item dari galeri / pustaka lagu / file -> layer */
+  async function addItems(list, type, o = {}) {
+    let n = 0;
+    for (const item of list) {
+      try {
+        ML.toast(list.length > 1 ? 'Menambahkan ' + (n + 1) + '/' + list.length + '…' : 'Menambahkan ' + item.name, 1500);
+        const f = await item.file(), it = await ML.media.importFile(proj, f, type === 'audio' ? 'audio' : item.kind);
+        if (!document.body.contains(cv)) return;
+        const L = ML.makeLayer(proj, it.kind, { name: (ML.rename ? ML.rename.stem(f.name) : f.name.replace(/\.[^.]+$/, '')), mediaId: it.id, start: P.t, dur: it.kind === 'image' ? (o.dur || +(ML.lsGet('ml.defdur') || 5)) : Math.max(0.1, it.dur), srcDur: it.dur });
+        if (it.kind !== 'audio') [L.bw, L.bh] = ML.fitBox(it.w, it.h, { w: vw(), h: vh() });
+        pushLayer(L); n++;
+        if (item.key && item.key[0] !== 'w') { try { const r = JSON.parse(ML.lsGet('ml.recentmedia') || '[]'); ML.lsSet('ml.recentmedia', JSON.stringify([item.key, ...r.filter(k => k !== item.key)].slice(0, 30))); } catch (e) { /* abaikan */ } }
+      } catch (e) { ML.toast(e.message || 'Gagal menambahkan media', 3500); }
+    }
+  }
+  /** sisipkan isi proyek lain sebagai grup (Elemen / Template) */
+  async function insertProject(pid) {
+    try {
+      const src = await ML.db.getProject(pid); if (!src || !src.layers.length) { ML.toast('Proyek itu masih kosong'); return; }
+      ML.toast('Menyisipkan “' + src.name + '”…', 2000);
+      const recs = await ML.db.mediaOf(pid), ids = new Map();
+      src.layers.forEach(l => ids.set(l.id, ML.uid())); recs.forEach(m => ids.set(m.id, ML.uid()));
+      let json = JSON.stringify(src.layers); ids.forEach((v, k) => { json = json.split('"' + k + '"').join('"' + v + '"'); });
+      const layers = JSON.parse(json);
+      for (const m of recs) { const rec = Object.assign({}, m, { id: ids.get(m.id), pid: proj.id }); delete rec.key; await ML.db.putMedia(rec); await ML.media.addRecord(rec); }
+      if (!document.body.contains(cv)) return;
+      const len = Math.max(0.05, ML.duration(src)), t0 = P.t, W = vw(), H = vh();
+      cp();
+      const G = ML.makeLayer({ w: W, h: H }, 'group', { name: src.name, start: t0, dur: len, bw: src.w, bh: src.h });
+      G.gid = ST.grp || null; G.p.sx = ML.A(+(Math.min(W / src.w, H / src.h) * 100).toFixed(3)); G.p.sy = ML.A(G.p.sx.v);
+      for (const l of layers) {
+        l.start += t0; ML.ensureLayer(l);
+        if (!l.gid) l.gid = l.type === 'audio' ? (ST.grp || null) : G.id; // audio tidak bisa di dalam grup
+        proj.layers.push(l);
+      }
+      proj.layers.push(G); ST.sel = G.id; ST.kf = null;
+      renderBar(); changed(true); ML.toast('“' + src.name + '” disisipkan sebagai grup');
+    } catch (e) { ML.toast('Gagal menyisipkan: ' + e.message, 3500); }
+  }
+
+  /* ================= gambar freehand / vektor ================= */
+  function openDraw(kind, edit) {
+    if (ST.pre) return askUnlock();
+    P.pause(); if (ST.panel) PN.closePanel(); if (ST.mm) multiMode(false); if (ST.sel) select(null);
+    const D = { root: edEl, top, pv, box, cv, vw, vh, addDrawing, addVector: v => edit ? applyVector(edit.L, v) : addVector(v), onClose: () => { if (edit) { select(edit.L.id); } } };
+    if (kind === 'freehand') ML.draw.freehand(D); else ML.draw.vector(D, edit);
+  }
+  async function addDrawing(r) {
+    try {
+      const name = nextName('Gambar'), f = new File([r.blob], name + '.png', { type: 'image/png' }), it = await ML.media.importFile(proj, f, 'image');
+      const L = ML.makeLayer(proj, 'image', { name, mediaId: it.id, start: P.t, srcDur: it.dur });
+      L.bw = r.w; L.bh = r.h; L.p.x = ML.A(r.x); L.p.y = ML.A(r.y);
+      cp(); if (ST.grp) L.gid = ST.grp; proj.layers.push(L); ST.sel = L.id; ST.kf = null; renderBar(); changed(true);
+    } catch (e) { ML.toast('Gambar gagal disimpan: ' + e.message, 3500); }
+  }
+  function applyShape(s, v, r) {
+    s.kind = 'path'; s.path = { d: r.d, bw: 100, bh: 100 }; s.vec = { pts: r.pts, closed: r.closed }; delete s.am; delete s.amA;
+    s.noFill = !v.filled; s.strokeW = v.width;
+    if (v.filled) s.fill = v.color;
+    if (v.width && !v.filled) s.strokeColor = v.color;
+  }
+  function addVector(v) {
+    const r = ML.draw.toShape(v.pts, v.closed, Math.max(2, v.width));
+    const L = ML.makeLayer(proj, 'shape', { name: nextName('Vektor'), start: P.t });
+    applyShape(L.shape, v, r); L.shape.strokeColor = v.color; if (!v.filled) L.shape.fill = v.color;
+    L.bw = r.w; L.bh = r.h; L.p.x = ML.A(r.cx); L.p.y = ML.A(r.cy);
+    cp(); if (ST.grp) L.gid = ST.grp; proj.layers.push(L); ST.sel = L.id; ST.kf = null; renderBar(); changed(true);
+  }
+  /** matriks layer pada playhead: titik lokal (px, berpusat) -> komposisi */
+  function layerMat(L) {
+    const q = ML.geom(L, clamp(P.t, L.start, L.start + L.dur - 0.001)), c = Math.cos(q.rot), n = Math.sin(q.rot), kx = Math.tan(q.skx || 0), ky = Math.tan(q.sky || 0), m = midPt(q);
+    return { a: (c - n * ky) * q.sx, b: (n + c * ky) * q.sx, c: (c * kx - n) * q.sy, d: (n * kx + c) * q.sy, e: m.x, f: m.y };
+  }
+  function editPoints() {
+    const L = sel(); if (!L || !guard(L) || !L.shape || !L.shape.vec) return;
+    ML.sizeAt(L, P.t);
+    const M = layerMat(L), hw = L.bw / 200, hh = L.bh / 200, s = L.shape;
+    const at = (x, y) => [M.a * x + M.c * y + M.e, M.b * x + M.d * y + M.f], dir = (x, y) => [M.a * x + M.c * y, M.b * x + M.d * y];
+    const pts = s.vec.pts.map(p => { const [x, y] = at(p.x * hw, p.y * hh), [ix, iy] = dir(p.ix * hw, p.iy * hh), [ox, oy] = dir(p.ox * hw, p.oy * hh); return { x, y, ix, iy, ox, oy }; });
+    openDraw('vector', { L, M, pts, closed: s.vec.closed, filled: !s.noFill, width: s.strokeW || 0, color: s.noFill ? s.strokeColor : s.fill });
+  }
+  function applyVector(L, v) {
+    const M = layerMat(L), det = M.a * M.d - M.b * M.c;
+    if (Math.abs(det) < 1e-9) { ML.toast('Skala layer nol, titik tidak bisa disimpan'); return; }
+    const inv = (x, y) => [(M.d * x - M.c * y) / det, (-M.b * x + M.a * y) / det];
+    const local = v.pts.map(p => { const [x, y] = inv(p.x - M.e, p.y - M.f), [ix, iy] = inv(p.ix, p.iy), [ox, oy] = inv(p.ox, p.oy); return { x, y, ix, iy, ox, oy }; });
+    const r = ML.draw.toShape(local, v.closed, Math.max(2, v.width));
+    cp(); const s = L.shape, keepStroke = s.strokeColor;
+    applyShape(s, v, r); if (v.filled) s.strokeColor = keepStroke;
+    L.bw = r.w; L.bh = r.h; delete L.p.sw; delete L.p.sh;
+    const dx = M.a * r.cx + M.c * r.cy, dy = M.b * r.cx + M.d * r.cy; // pusat kotak baru berpindah: posisi (dan semua keyframe-nya) ikut digeser
+    for (const [k, off] of [['x', dx], ['y', dy]]) { const a = L.p[k]; a.v += off; a.k.forEach(q => { q.v += off; }); }
+    renderBar(); changed(true);
+  }
+
   /** Foto 3D (experimental): foto datar dijadikan relief 3D + kamera 3D bebas */
   async function addPhoto3d() {
     const files = await ML.pickFiles('image/*', false); const f = files && files[0]; if (!f) return;
@@ -803,18 +919,6 @@ ML.Editor = function (proj) {
       } catch (e) { ML.toast(e.message, 3500); }
     } })))));
   }
-  async function addMedia(accept, want) {
-    const files = await ML.pickFiles(accept, true);
-    for (const f of files) {
-      try {
-        ML.toast('Mengimpor ' + f.name, 1500);
-        const it = await ML.media.importFile(proj, f, want);
-        const L = ML.makeLayer(proj, it.kind, { name: (ML.rename ? ML.rename.stem(f.name) : f.name.replace(/\.[^.]+$/, '')), mediaId: it.id, start: P.t, dur: it.kind === 'image' ? 5 : Math.max(0.1, it.dur), srcDur: it.dur });
-        if (it.kind !== 'audio') [L.bw, L.bh] = ML.fitBox(it.w, it.h, proj);
-        pushLayer(L);
-      } catch (e) { ML.toast(e.message, 3500); }
-    }
-  }
   async function addRecorded(f) {
     try {
       const it = await ML.media.importFile(proj, f, 'audio');
@@ -842,10 +946,6 @@ ML.Editor = function (proj) {
     });
   }
   function addText() { const L = ML.makeLayer(proj, 'text', { name: 'Teks', start: P.t }); ML.textCanvas(L); pushLayer(L); PN.openPanel('edit'); }
-  function shapeSheet() {
-    ML.sheet('Bentuk', (body, close) => body.append(h('div', { class: 'add-grid' }, [['rect', 'Persegi'], ['ellipse', 'Lingkaran'], ['triangle', 'Segitiga'], ['star', 'Bintang']].map(([k, l]) =>
-      h('button', { class: 'add-btn', html: I('shape') + '<span>' + l + '</span>', onclick: () => { close(); addShape(k); } })))));
-  }
   function addShape(kind, full) {
     const L = ML.makeLayer(proj, 'shape', { name: full ? 'Latar warna' : 'Bentuk', start: P.t });
     L.shape.kind = kind; if (full) { L.bw = proj.w; L.bh = proj.h; L.shape.fill = '#3b3f8f'; } pushLayer(L);
@@ -899,6 +999,7 @@ ML.Editor = function (proj) {
         PN.sec('Warna latar'), bgBtn, PN.toggleChips([[false, 'Warna'], [true, 'Transparan']], () => proj.bg === 'transparent', v => { cp(); if (v) { proj._bgS = proj.bg; proj.bg = 'transparent'; } else proj.bg = proj._bgS || '#000000'; draw(); scheduleSave(); }),
         PN.sec('Kualitas preview (makin rendah makin lancar)'), PN.toggleChips(ML.PREVIEW_Q.map(([v, l]) => [v, l]), () => ML.previewMax(), v => { ML.lsSet('ml.pv', v); layoutPv(); }),
         PN.sec('Kualitas preview audio (makin rendah makin stabil, suara tidak putus-putus)'), PN.toggleChips(ML.AUDIO_Q.map(([v, l]) => [v, l]), () => ML.audioQ(), v => { if (v === ML.audioQ()) return; ML.lsSet('ml.aq', v); ML.audio.reset(); ML.toast('Preview audio: ' + ML.AUDIO_Q.find(q => q[0] === v)[1] + ' (ekspor tetap kualitas penuh). Tekan putar lagi.', 3200); }),
+        PN.sec('Warna tema'), PN.toggleChips([['pink', 'Pink'], ['green', 'Hijau']], () => ML.accentNow(), v => { ML.setAccent(v); buildLanes(); draw(); }),
         PN.sec('Tampilan editor'), PN.toggleChips([['mobile', 'Mobile'], ['desk', 'Desktop']], () => ML.uiMode(), v => ML.setUi(v)),
         PN.sec('Magnet ke tengah di preview'), PN.toggleChips([[true, 'Hidup'], [false, 'Mati']], () => ST.center, v => { ST.center = v; ML.lsSet('ml.center', v ? '1' : '0'); draw(); }),
         PN.sec('Garis tengah (+)'), PN.toggleChips([[true, 'Selalu tampil'], [false, 'Hanya saat digeser']], () => ST.centerShow, v => { ST.centerShow = v; ML.lsSet('ml.centershow', v ? '1' : '0'); draw(); }),
@@ -931,7 +1032,7 @@ ML.Editor = function (proj) {
 
   /* ================= keluar & siklus hidup ================= */
   async function exit() {
-    stopPre(true); P.pause(); P.onframe = null; P.onstate = null; clearTimeout(saveT); clearTimeout(chkT);
+    ML.addPanel.close(); stopPre(true); P.pause(); P.onframe = null; P.onstate = null; clearTimeout(saveT); clearTimeout(chkT);
     window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey);
     try { await save(true); } catch (e) { /* abaikan */ }
     rend.dispose(); ML.media.dispose(); ML.editor = null; ML.onRootBack = ML.homeBack;
@@ -957,11 +1058,11 @@ ML.Editor = function (proj) {
   window.addEventListener('keydown', onKey);
   const onResize = () => { ST.pvH = Math.min(ST.pvH, innerHeight * 0.66); layoutPv(); buildLanes(); };
   window.addEventListener('resize', onResize);
-  ML.onRootBack = () => { if (ST.panel) { PN.closePanel(); return true; } if (ST.mm) { multiMode(false); return true; } if (ST.sel) { select(null); return true; } if (ST.grp) { exitGroup(); return true; } return ML.confirmTap('Ketuk sekali lagi untuk keluar ke beranda', exit); };
+  ML.onRootBack = () => { if (ML.addPanel.isOpen()) { ML.addPanel.close(); return true; } if (ST.panel) { PN.closePanel(); return true; } if (ST.mm) { multiMode(false); return true; } if (ST.sel) { select(null); return true; } if (ST.grp) { exitGroup(); return true; } return ML.confirmTap('Ketuk sekali lagi untuk keluar ke beranda', exit); };
 
   pv.append(preBar);
   const E = { proj, P, ST, snapCenter, endDrag, compW: () => vw(), midOf: (L, t) => midPt(ML.geom(L, t)), askUnlock, rend, box, top, tools, pframe, nameIn, sel, select, cp, changed, scheduleSave, guard, eps, buildLanes, draw, exit, settingsSheet, exportSheet,
-    multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, zoneOf, extendToHead, moveToHead, toggleLock, toggleMute, toggleHide, voiceFemale, moveSel, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
+    multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, zoneOf, extendToHead, moveToHead, toggleLock, toggleMute, toggleHide, voiceFemale, moveSel, editPoints, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
   const PN = ML.Panels(E);
 
   ST.pvH = modeH(ST.pvMode);

@@ -207,7 +207,7 @@ ML.Panels = function (E) {
       g.strokeStyle = '#33385a'; g.lineWidth = 1; g.strokeRect(X(0), Y(1), X(1) - X(0), Y(0) - Y(1));
       g.beginPath(); g.moveTo(X(0), Y(0)); g.lineTo(X(1), Y(1)); g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
       const e = cur();
-      g.strokeStyle = '#ff3fb0'; g.lineWidth = 3; g.beginPath();
+      g.strokeStyle = ML.accentColor(); g.lineWidth = 3; g.beginPath();
       if (k.e === 'hold') { g.moveTo(X(0), Y(0)); g.lineTo(X(1), Y(0)); g.lineTo(X(1), Y(1)); }
       else if (named()) { const f = ML.easeNamed(k.e); for (let i = 0; i <= 80; i++) { const u = i / 80; g[i ? 'lineTo' : 'moveTo'](X(u), Y(f(u))); } }
       else { const f = ML.cubic(e[0], e[1], e[2], e[3]); for (let i = 0; i <= 60; i++) { const u = i / 60; g[i ? 'lineTo' : 'moveTo'](X(u), Y(f(u))); } }
@@ -447,7 +447,7 @@ ML.Panels = function (E) {
       const sizes = () => { if (!L.p.sw) { L.p.sw = ML.A(L.bw); L.p.sh = ML.A(L.bh); } ML.sizeAt(L, ML.player.t); return [L.p.sw, L.p.sh]; };
       const amP = () => ML.AM_SHAPES && s0 && s0.am && ML.AM_SHAPES[s0.am.id] ? ML.AM_SHAPES[s0.am.id].params : [];
       const amAnims = id => { const q = amP().find(x => x.id === id), v = s0.am.p[id]; s0.amA = s0.amA || {}; if (!s0.amA[id]) s0.amA[id] = q.pt ? [ML.A(v.x), ML.A(v.y)] : [ML.A(v)]; return s0.amA[id]; };
-      const tabs = L.type !== 'shape' ? [] : [...(s0.am ? [] : [['kind', 'Jenis']]), ['size', 'Ukuran'], ...(s0.am ? [] : [['round', 'Sudut']]), ...(ML.amShapeRows(L, plain, h, rebuild) ? [['amsel', 'Bentuk AM']] : []), ...amP().map(q => ['am_' + q.id, q.id])];
+      const tabs = L.type !== 'shape' ? [] : [...(s0.am ? [] : [['kind', 'Jenis']]), ['size', 'Ukuran'], ...(s0.am || s0.path ? [] : [['round', 'Sudut']]), ...(ML.amShapeRows(L, plain, h, rebuild) ? [['amsel', 'Bentuk AM']] : []), ...amP().map(q => ['am_' + q.id, q.id])];
       if (!tabs.some(tabOk)) eTab = 'size';
       const group = () => eTab === 'size' ? sizes() : eTab.startsWith('am_') && s0.am ? amAnims(eTab.slice(3)) : [];
       frame(L, L.type === 'shape' ? group : null, main => {
@@ -467,7 +467,7 @@ ML.Panels = function (E) {
         } else if (L.type === 'shape') {
           const s = L.shape, am = eTab.startsWith('am_') ? amP().find(q => 'am_' + q.id === eTab) : null;
           main.append(h('div', { class: 'chips sm' }, tabs.map(([id, l]) => h('button', { class: 'chip' + (eTab === id ? ' on' : ''), text: l, onclick: () => { eTab = id; rebuild(); } }))));
-          if (eTab === 'kind') main.append(toggleChips([['rect', 'Persegi'], ['ellipse', 'Lingkaran'], ['triangle', 'Segitiga'], ['star', 'Bintang']], () => s.kind, v => { s.kind = v; }));
+          if (eTab === 'kind') main.append(toggleChips([['rect', 'Persegi'], ['ellipse', 'Lingkaran'], ['triangle', 'Segitiga'], ['star', 'Bintang']], () => s.kind, v => { s.kind = v; delete s.path; delete s.vec; }));
           else if (eTab === 'size') main.append(paramRow(L, sizes()[0], { min: 1, max: proj.w * 2, step: 1 }, 'Lebar', 'sw' + L.id), paramRow(L, sizes()[1], { min: 1, max: proj.h * 2, step: 1 }, 'Tinggi', 'sh' + L.id));
           else if (eTab === 'round') main.append(plain('Sudut bulat', () => s.radius, v => { s.radius = Math.max(0, v); }, 0, Math.round(Math.min(L.bw, L.bh) / 2)));
           else if (eTab === 'amsel') main.append(ML.amShapeRows(L, plain, h, rebuild)[0]);
@@ -650,6 +650,7 @@ ML.Panels = function (E) {
     if (fittable) items.push(['Sesuaikan layar', () => fitNow(L, 'fit')], ['Isi layar', () => fitNow(L, 'fill')], ['Regangkan layar', () => fitNow(L, 'stretch')]);
     if (isMedia(L)) items.push(['Ganti media', () => replaceSheet(L)]);
     if (L.type === 'shape') items.push(['Isi foto', () => openPanel('color')]);
+    if (L.type === 'shape' && L.shape.vec) items.push(['Ukuran bentuk', () => openPanel('edit')]);
     if (L.type === 'shape' || L.type === 'text') items.push([(L.shape || L.text).noFill ? 'Kembalikan isi' : 'Jadi outline', () => toOutline(L)]);
     if (L.type === 'video' || L.type === 'audio') items.push(['Volume', () => openPanel('volume')]);
     if (isMedia(L)) items.push(['Info media', () => mediaInfo(L)]);
@@ -827,7 +828,7 @@ ML.Panels = function (E) {
     host.append(h('div', { class: 'trow r3' }, tt('fill', 'Color & Fill', () => openPanel('color'), styled ? null : 'Color & Fill tidak tersedia untuk layer ini'),
       tt('border', 'Border & Bayangan', () => openPanel('border')), tt('layers', 'Blending & Opacity', () => openPanel('blend'))),
     h('div', { class: 'trow r4' }, tt('move', 'Move & Transform', () => openPanel('xform')),
-      L.type === 'shape' ? tt('shape', 'Edit Bentuk', () => openPanel('edit')) : L.type === 'text' ? tt('text', 'Edit Teks', () => openPanel('edit')) : tt('swap', 'Ganti Media', () => openPanel('media')),
+      L.type === 'shape' && L.shape.vec ? tt('curveBox', 'Edit Titik', () => E.editPoints()) : L.type === 'shape' ? tt('shape', 'Edit Bentuk', () => openPanel('edit')) : L.type === 'text' ? tt('text', 'Edit Teks', () => openPanel('edit')) : tt('swap', 'Ganti Media', () => openPanel('media')),
       tt('star', 'Presets', () => openPanel('presets')), tt('fx', 'Efek', () => openPanel('fx'))));
   }
   function openPanel(kind, extra) {

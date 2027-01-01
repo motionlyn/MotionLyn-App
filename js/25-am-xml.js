@@ -98,6 +98,20 @@ const AM_IN_FX = { 'com.alightcreative.effects.drawing.progress': 'drawprog' }; 
 const AM_TO_SHAPE = { rect: 'rect', circle: 'ellipse', ellipse: 'ellipse', triangle: 'triangle', star: 'star' };
 /* ---- bentuk bebas AM: <shape><path d="..."/> (koordinat piksel relatif terhadap posisi layer) ---- */
 const pathBox = d => { const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); svg.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden'); svg.append(p); document.body.append(svg); let b; try { b = p.getBBox(); } finally { svg.remove(); } return b; };
+/** kalikan semua koordinat path SVG (kx, ky) */
+const scalePath = (d, kx, ky) => {
+  if (Math.abs(kx - 1) < 1e-6 && Math.abs(ky - 1) < 1e-6) return d;
+  return String(d).replace(/([a-zA-Z])([^a-zA-Z]*)/g, (m, c, rest) => {
+    const n = (rest.match(/[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || []).map(Number), u = c.toUpperCase();
+    const out = n.map((v, i) => {
+      if (u === 'H') return v * kx;
+      if (u === 'V') return v * ky;
+      if (u === 'A') { const j = i % 7; return j === 0 ? v * Math.abs(kx) : j === 1 ? v * Math.abs(ky) : j === 5 ? v * kx : j === 6 ? v * ky : v; }
+      return v * (i % 2 ? ky : kx);
+    });
+    return c + out.map(v => Math.round(v * 1000) / 1000).join(' ');
+  });
+};
 /** path yang hanya persegi panjang di tengah -> setengah ukuran [x,y] (sama dengan bentuk .rect), selain itu null */
 const rectOfPath = d => {
   if (!/^[MLZ0-9eE.,\s+-]+$/.test(d)) return null;
@@ -281,7 +295,7 @@ async function build(proj, opts = {}) {
       kids.push(fcx && fcx.kfs ? I + '  <fillColor>\r\n' + kfXml(fcx.kfs, I + '    ') + '\r\n' + I + '  </fillColor>' : I + '  <fillColor value="' + amColor(s.fill, s.fillA != null ? s.fillA * 255 : 255) + '" />');
       if (gr) { const g = s.grad; kids.push(I + '  <gradient type="' + (g.kind || 'linear') + '" startColor="' + amColor(g.c1, (g.a1 == null ? 1 : g.a1) * 255) + '" endColor="' + amColor(g.c2, (g.a2 == null ? 1 : g.a2) * 255) + '" start="' + g.s.map(f6).join(',') + '" end="' + g.e.map(f6).join(',') + '" />'); }
       if (s.strokeW > 0) kids.push(I + '  <path-stroke direction="' + (s.strokeDir || 'centered') + '" end-size="1.500000">\r\n' + I + '    <color value="' + amColor(s.strokeColor, s.strokeA != null ? s.strokeA * 255 : 255) + '" />\r\n' + I + '    <size value="' + f6(s.strokeW * SCALE_K) + '" />\r\n' + I + '  </path-stroke>');
-      if (s.path) kids.push(I + '  <path d="' + esc(s.path.d) + '" />');
+      if (s.path) kids.push(I + '  <path d="' + esc(scalePath(s.path.d, Ly.bw / (s.path.bw || Ly.bw), Ly.bh / (s.path.bh || Ly.bh))) + '" />'); // skala ke ukuran layer (AM tidak menulis properti size untuk path)
       if (am && !s.path) am.params.forEach(q => { // parameter bentuk AM (jari-jari, sudut, ...) ikut ditulis, juga yang ber-keyframe
         const v = s.am.p[q.id], an = (s.amA && s.amA[q.id]) || (v === undefined ? null : q.pt ? [{ v: v.x }, { v: v.y }] : [{ v }]); if (!an) return;
         const o = animOut(an, Ly.dur, a => q.pt ? f6(a[0]) + ',' + f6(a[1]) : f6(a[0])), tag = '<property name="' + q.id + '" type="' + (q.pt ? 'vec2' : 'float') + '"';

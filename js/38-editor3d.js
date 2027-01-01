@@ -289,7 +289,7 @@ ML.editor3d = function (E, L) {
     if (result) {
       const img = ML.glbCanvas(L, lt); if (!img) return;
       const k = Math.min(cw / L.bw, ch / L.bh), w = L.bw * k, hh = L.bh * k, x = (cw - w) / 2, y = (ch - hh) / 2;
-      g.drawImage(img, x, y, w, hh); g.strokeStyle = '#ff3fb0'; g.lineWidth = 1; g.strokeRect(x, y, w, hh); return;
+      g.drawImage(img, x, y, w, hh); g.strokeStyle = ML.accentColor(); g.lineWidth = 1; g.strokeRect(x, y, w, hh); return;
     }
     const asp = cw / ch, opts = { yaw: view.yaw, pitch: view.pitch, dist: view.dist / Math.min(1, asp * 1.05), px: view.px, py: view.py, c: view.c, fov: cfg.fov, ortho: cfg.ortho, w: W, h: H, xray, wire };
     // fov lain dari 40°: jarak disesuaikan agar besar model tetap
@@ -321,7 +321,7 @@ ML.editor3d = function (E, L) {
     for (const b of list) { let q = par[b.i]; while (q != null && !set.has(q)) q = par[q]; if (q != null && at[q] && at[b.i]) { g.strokeStyle = 'rgba(61,245,192,.7)'; g.beginPath(); g.moveTo(at[q][0], at[q][1]); g.lineTo(at[b.i][0], at[b.i][1]); g.stroke(); } }
     for (const i in at) { g.fillStyle = 'rgba(61,245,192,.95)'; g.beginPath(); g.arc(at[i][0], at[i][1], 2.6, 0, 7); g.fill(); }
     const s = at[sel]; if (s && tab === 'rig') {
-      g.strokeStyle = '#ff3fb0'; g.lineWidth = 1.5; g.beginPath(); g.arc(s[0], s[1], 8, 0, 7); g.stroke(); g.fillStyle = '#ff3fb0'; g.beginPath(); g.arc(s[0], s[1], 3.5, 0, 7); g.fill();
+      g.strokeStyle = ML.accentColor(); g.lineWidth = 1.5; g.beginPath(); g.arc(s[0], s[1], 8, 0, 7); g.stroke(); g.fillStyle = ML.accentColor(); g.beginPath(); g.arc(s[0], s[1], 3.5, 0, 7); g.fill();
     }
   }
   function drawGizmo(g, cw) {

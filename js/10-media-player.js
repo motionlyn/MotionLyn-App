@@ -139,6 +139,13 @@ ML.media = {
     items.forEach(i => URL.revokeObjectURL(i.url));
     items.clear(); els.clear(); ML.audio.close();
   },
+  /** daftarkan media yang sudah tersimpan (mis. salinan dari proyek lain) tanpa memuat ulang semuanya */
+  async addRecord(r) {
+    const it = Object.assign({}, r, { url: URL.createObjectURL(r.blob) });
+    items.set(r.id, it);
+    if (r.kind === 'image') it.img = await loadImg(it.url).catch(() => null);
+    return it;
+  },
   /** want: 'audio' | 'video' | 'image' (menu yang dipilih). Format dikenali dari MIME, ekstensi, atau isi file. */
   async importFile(proj, file, want) {
     let kind = ML.kindOf(file);

@@ -228,6 +228,22 @@ function folderList(items, cur) {
   });
 }
 
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; // tanpa ikon play raksasa bawaan WebView
+/** pemutar ringkas: ketuk untuk putar/jeda, garis waktu bisa digeser; tidak ada menu Download bawaan */
+function videoPlayer(v, it) {
+  const ico = h('span', { class: 'mpv-play', html: ML.icon('play') }), fill = h('b'), bar = h('div', { class: 'mpv-bar' }, h('i', {}, fill)), time = h('span');
+  const box = h('div', { class: 'mpv', role: 'button', 'aria-label': 'Putar atau jeda' }, v, ico, h('div', { class: 'mpv-foot', onclick: e => e.stopPropagation() }, bar, time));
+  const dur = () => isFinite(v.duration) && v.duration > 0 ? v.duration : it.dur || 0;
+  const paint = () => { const d = dur(); fill.style.width = (d ? Math.min(100, v.currentTime / d * 100) : 0) + '%'; time.textContent = mmss(v.currentTime) + ' / ' + mmss(d); box.classList.toggle('playing', !v.paused); };
+  v.addEventListener('loadedmetadata', () => { try { if (v.paused) v.currentTime = Math.min(0.1, dur() / 2); } catch (e) { /* abaikan */ } paint(); });
+  ['timeupdate', 'play', 'pause', 'ended', 'seeked'].forEach(n => v.addEventListener(n, paint));
+  box.onclick = () => { if (v.paused) { Pv.stop(); v.play().catch(() => ML.toast('Video ini tidak bisa diputar')); } else v.pause(); };
+  const seek = e => { const r = bar.getBoundingClientRect(), d = dur(); if (d && r.width) { v.currentTime = ML.clamp((e.clientX - r.left) / r.width, 0, 1) * d; paint(); } };
+  bar.addEventListener('pointerdown', e => { e.preventDefault(); bar.setPointerCapture(e.pointerId); seek(e); });
+  bar.addEventListener('pointermove', e => { if (bar.hasPointerCapture(e.pointerId)) seek(e); });
+  paint(); return box;
+}
+
 /** pemilih foto/video: preview besar di atas, galeri di bawah */
 function visualPicker(A, items, opt = {}) {
   let folder = opt.folder || '', multi = false, sel = opt.item || null, dur = +(ML.lsGet('ml.defdur') || 5);
@@ -244,13 +260,13 @@ function visualPicker(A, items, opt = {}) {
     info.textContent = sel ? sel.name : ''; bAdd.disabled = !sel;
     if (!sel) { stage.replaceChildren(h('p', { class: 'addp-empty', text: 'Belum ada media.' })); durBar.replaceChildren(); return; }
     if (sel.kind === 'video') {
-      const it = sel, v = h('video', { controls: '', playsinline: '', preload: 'auto', src: it.src });
+      const it = sel, v = h('video', { playsinline: '', preload: 'auto', src: it.src, poster: BLANK, disablepictureinpicture: '' });
       let tried = false;
       v.onerror = async () => {
         if (tried || !it.src.startsWith('/mocmedia/') || it.size > 200e6) { info.textContent = it.name + ' · preview tidak bisa diputar (tetap bisa ditambahkan)'; return; }
         tried = true; try { const b = await (await fetch(it.src)).blob(); if (sel === it) v.src = URL.createObjectURL(new Blob([b], { type: it.mime || 'video/mp4' })); } catch (e) { /* biarkan */ }
       };
-      stage.replaceChildren(v);
+      stage.replaceChildren(videoPlayer(v, it));
       durBar.replaceChildren(h('span', { text: 'Video · durasi ' + mmss(it.dur) }));
     } else {
       stage.replaceChildren(h('img', { src: sel.src, alt: sel.name }));

@@ -297,10 +297,37 @@ ML.geom = (L, t) => {
   return { x: v('x'), y: v('y'), sx: v('sx') / 100, sy: v('sy') / 100, rot: v('rot') * d, w: L.bw, h: L.bh, op: v('op') / 100,
     skx: L.p.skx ? v('skx') * d : 0, sky: L.p.sky ? v('sky') * d : 0, ax: L.p.ax ? v('ax') : 0, ay: L.p.ay ? v('ay') : 0 };
 };
+/* bentuk bebas (vektor / <path d>): hitbox mengikuti bagian yang benar-benar terlihat, bukan kotak matematisnya.
+   Bentuk digambar kecil lalu dicari piksel yang pekat, jadi "ekor" setipis rambut tidak ikut melebarkan hitbox. */
+const visCache = new Map();
+ML.pathShape = L => L.type === 'shape' && L.shape && L.shape.path && !L.shape.am ? L.shape : null;
+ML.visRect = (L, w, h) => { // pecahan terhadap lebar/tinggi layer: titik tengah (cx, cy) dan ukuran (w, h) bagian terlihat
+  const s = ML.pathShape(L); if (!s) return null;
+  w = Math.max(1, Math.abs(w)); h = Math.max(1, Math.abs(h));
+  const line = s.strokeW > 0 ? s.strokeW : 0, key = [s.path.d, Math.round(w), Math.round(h), line, s.noFill ? 1 : 0].join('|');
+  let r = visCache.get(key); if (r !== undefined) return r;
+  r = null;
+  try {
+    const N = 256, f = N / (Math.max(w, h) + line), cw = Math.max(1, Math.ceil((w + line) * f)), ch = Math.max(1, Math.ceil((h + line) * f));
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const g = cv.getContext('2d', { willReadFrequently: true }), p = new Path2D();
+    p.addPath(new Path2D(s.path.d), { a: w * f / (s.path.bw * 2), d: h * f / (s.path.bh * 2), e: cw / 2, f: ch / 2 });
+    if (!s.noFill) g.fill(p);
+    if (line) { g.lineWidth = Math.max(1.5, line * f); g.lineJoin = g.lineCap = 'round'; g.stroke(p); }
+    const d = g.getImageData(0, 0, cw, ch).data;
+    let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (d[(y * cw + x) * 4 + 3] >= 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 >= 0) r = { cx: ((x0 + x1 + 1) / 2 - cw / 2) / (w * f), cy: ((y0 + y1 + 1) / 2 - ch / 2) / (h * f), w: (x1 + 1 - x0) / (w * f), h: (y1 + 1 - y0) / (h * f) };
+  } catch (e) { r = null; }
+  if (visCache.size > 80) visCache.clear();
+  visCache.set(key, r); return r;
+};
 ML.hit = (L, t, px, py) => {
   const g = ML.geom(L, t), dx = px - g.x, dy = py - g.y, c = Math.cos(g.rot), s = Math.sin(g.rot);
-  const lx = dx * c + dy * s + (g.ax || 0) * g.sx, ly = -dx * s + dy * c + (g.ay || 0) * g.sy;
-  return Math.abs(lx) <= Math.abs(g.w * g.sx) / 2 && Math.abs(ly) <= Math.abs(g.h * g.sy) / 2;
+  let lx = dx * c + dy * s + (g.ax || 0) * g.sx, ly = -dx * s + dy * c + (g.ay || 0) * g.sy, hw = Math.abs(g.w * g.sx) / 2, hh = Math.abs(g.h * g.sy) / 2;
+  const v = ML.visRect(L, g.w, g.h);
+  if (v) { lx -= v.cx * g.w * g.sx; ly -= v.cy * g.h * g.sy; hw *= v.w; hh *= v.h; }
+  return Math.abs(lx) <= hw && Math.abs(ly) <= hh;
 };
 })();
 

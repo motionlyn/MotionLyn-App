@@ -1,5 +1,5 @@
 'use strict';
-window.ML = { VERSION: '0.5.45', LABEL: '0.5.45 beta · build 4.44' };
+window.ML = { VERSION: '0.5.46', LABEL: '0.5.46 beta · build 4.45' };
 ML.isApp = !!window.AndroidBridge || location.hostname === 'appassets.androidplatform.net'; // true di APK, false di web
 (function () {
 const memLS = {};
@@ -186,6 +186,20 @@ ML.toast = function (msg, ms = 2200) {
   box.append(t);
   ML._toastT = setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 250); }, ms);
 };
+
+/* ---------- klik hantu ---------- */
+/* Memilih layer (pointerup) langsung memunculkan panel tepat di bawah jari, lalu WebView mengirim "click" ke tombol
+   yang baru muncul itu. Klik hanya diterima bila tombolnya memang sudah ada di bawah jari saat mulai disentuh. */
+{
+  let path = null;
+  addEventListener('pointerdown', e => { path = e.composedPath(); }, true);
+  addEventListener('click', e => {
+    if (!e.isTrusted || !e.detail || !path) return; // klik dari kode / keyboard dibiarkan
+    const t = e.target.closest ? e.target.closest('button,a,input,select,textarea,label,summary') || e.target : e.target;
+    const viaLabel = t.labels && [...t.labels].some(l => path.includes(l));
+    if (!path.includes(t) && !viaLabel) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
+}
 
 /* ---------- tombol kembali (Android) ---------- */
 ML.backStack = [];

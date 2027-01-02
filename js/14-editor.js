@@ -26,8 +26,7 @@ ML.Editor = function (proj) {
   const nameIn = h('input', { class: 'ed-name', type: 'text', value: proj.name, oninput: () => { dirty = true; scheduleSave(); } });
   const btn = (ic, cls, fn) => h('button', { class: 'icon-btn ' + (cls || ''), html: I(ic), onclick: fn });
   const bUndo = btn('undo', '', () => doUndo()), bRedo = btn('redo', '', () => doRedo());
-  let lpFired = false;
-  const bPlay = btn('play', 'play', () => { if (lpFired) { lpFired = false; return; } togglePlay(); });
+  const bPlay = btn('play', 'play', e => { if (!e.detail) togglePlay(); }); // sentuhan ditangani di pointerup (lihat bawah); click hanya untuk keyboard
   const top = h('header', { class: 'ed-top' });
   const splitter = h('div', { class: 'splitter' }, h('i'));
   const bFlag = btn('flag', '', () => addMarker());
@@ -175,6 +174,13 @@ ML.Editor = function (proj) {
     const c = Math.cos(q.rot), n = Math.sin(q.rot), kx = Math.tan(q.skx || 0), ky = Math.tan(q.sky || 0), ax = q.ax || 0, ay = q.ay || 0;
     return { x: q.x - ((c - n * ky) * q.sx * ax + (c * kx - n) * q.sy * ay), y: q.y - ((n + c * ky) * q.sx * ax + (n * kx + c) * q.sy * ay) };
   };
+  /** bingkai hitbox: titik tengah & setengah ukuran (satuan komposisi). Vektor memakai bagian yang terlihat saja. */
+  const hitBox = (L, q) => {
+    const m = midPt(q), v = ML.visRect(L, q.w, q.h);
+    if (!v) return { x: m.x, y: m.y, hw: q.w * q.sx / 2, hh: q.h * q.sy / 2 };
+    const dx = v.cx * q.w * q.sx, dy = v.cy * q.h * q.sy, c = Math.cos(q.rot), n = Math.sin(q.rot);
+    return { x: m.x + dx * c - dy * n, y: m.y + dx * n + dy * c, hw: q.w * q.sx * v.w / 2, hh: q.h * q.sy * v.h / 2 };
+  };
   /** magnet ke garis +: s = titik tengah layer saat mulai digeser, (dx, dy) = geseran dalam satuan komposisi, k = piksel layar per satuan.
       Menempel bila jarak < 9 px (seperti penanda), baru lepas bila ditarik > 13 px. */
   function snapCenter(s, dx, dy, k) {
@@ -190,9 +196,16 @@ ML.Editor = function (proj) {
     const g = ov.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, ov.width, ov.height);
     const k = box.clientWidth / vw(), dpr = window.devicePixelRatio || 1, ox = box.offsetLeft, oy = box.offsetTop; // k = piksel CSS per satuan komposisi
     const frame = (L, handle) => {
-      const q = ML.geom(L, t), m = midPt(q), hw = q.w * q.sx * k / 2, hh = q.h * q.sy * k / 2; // posisi bingkai di dalam area preview
-      g.save(); g.scale(dpr, dpr); g.translate(ox + m.x * k, oy + m.y * k); g.rotate(q.rot);
-      g.strokeStyle = locked(L) ? '#ff7a45' : ML.accentColor(); g.lineWidth = 1; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
+      const q = ML.geom(L, t), b = hitBox(L, q), hw = b.hw * k, hh = b.hh * k; // posisi bingkai di dalam area preview
+      g.save(); g.scale(dpr, dpr); g.translate(ox + b.x * k, oy + b.y * k); g.rotate(q.rot);
+      g.strokeStyle = locked(L) ? '#ff7a45' : ML.accentColor(); g.lineWidth = 1;
+      const s = ML.pathShape(L);
+      if (s) { // garis hitbox mengikuti bentuknya; kotak putus-putus tipis untuk pegangan ubah ukuran
+        const m = midPt(q), p = new Path2D();
+        p.addPath(new Path2D(s.path.d), { a: q.w * q.sx * k / (s.path.bw * 2), d: q.h * q.sy * k / (s.path.bh * 2) });
+        g.save(); g.rotate(-q.rot); g.translate((m.x - b.x) * k, (m.y - b.y) * k); g.rotate(q.rot); g.lineWidth = 1.4; g.stroke(p); g.restore();
+        g.save(); g.globalAlpha = .55; g.setLineDash([4, 4]); g.strokeRect(-hw, -hh, 2 * hw, 2 * hh); g.restore();
+      } else g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
       if (handle && !locked(L)) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 8, 0, Math.PI * 2); g.fill(); g.stroke(); }
       // titik tengah hitbox: patokan untuk dipaskan ke garis +; berubah hijau saat menempel
       const hit = handle && ST.guide && (ST.guide.x || ST.guide.y);
@@ -237,7 +250,7 @@ ML.Editor = function (proj) {
     const c = toComp(e);
     if (L && !L.locked && L.type !== 'audio' && inRange(L)) {
       const q = ML.geom(L, P.t), cs = Math.cos(q.rot), sn = Math.sin(q.rot);
-      const m = midPt(q), hx = m.x + (q.w * q.sx / 2) * cs - (q.h * q.sy / 2) * sn, hy = m.y + (q.w * q.sx / 2) * sn + (q.h * q.sy / 2) * cs;
+      const m = hitBox(L, q), hx = m.x + m.hw * cs - m.hh * sn, hy = m.y + m.hw * sn + m.hh * cs;
       if (Math.hypot(c.x - hx, c.y - hy) * c.k < 20) {
         pm = Object.assign({ mode: 'handle', cx: q.x, cy: q.y, r0: Math.hypot(c.x - q.x, c.y - q.y) || 1, a0: Math.atan2(c.y - q.y, c.x - q.x) }, baseSR(L, q)); return;
       }
@@ -250,7 +263,7 @@ ML.Editor = function (proj) {
       if (target.id !== ST.sel) select(target.id);
       const g = ML.geom(target, P.t);
       const raw = k => ML.evalAnim(target.p[k], clamp(P.t - target.start, 0, target.dur));
-      const m = midPt(g); // titik tengah tampak (memperhitungkan titik jangkar)
+      const m = hitBox(target, g); // titik tengah tampak (memperhitungkan titik jangkar & bentuk vektor)
       pm = { mode: target.locked ? 'locked' : 'move', c0: c, x: target.parent ? raw('x') : g.x, y: target.parent ? raw('y') : g.y, mx: m.x, my: m.y, moved: false, L: target };
     } else pm = { mode: 'empty', c0: c, moved: false };
   });
@@ -662,21 +675,40 @@ ML.Editor = function (proj) {
   }
 
   /* ================= transport ================= */
-  /* tombol play/pause ditahan: pilih mode putar "Ulangi" atau "Sekali" */
+  /* tombol play ditahan lalu digeser: ke atas-kiri = ulangi terus, ke atas-kanan = sekali. Lepas di tengah = batal. */
   P.loop = ML.lsGet('ml.loop') === '1'; bPlay.classList.toggle('loop', P.loop);
-  function loopMenu() {
-    const back = h('div', { class: 'popback' }), menu = h('div', { class: 'popmenu' }); let closed = false;
-    const handler = () => { close(); return true; };
-    function close() { if (closed) return; closed = true; ML.popBack(handler); back.remove(); }
-    const set = v => { P.loop = v; ML.lsSet('ml.loop', v ? '1' : '0'); bPlay.classList.toggle('loop', v); ML.toast(v ? 'Putar: ulangi terus' : 'Putar: sekali', 1600); };
-    [['Ulangi', true], ['Sekali', false]].forEach(([t, v]) => menu.append(h('button', { class: 'pm-item' + (P.loop === v ? ' on' : ''), text: (P.loop === v ? '✓ ' : '') + t, onclick: () => { close(); set(v); } })));
-    back.append(menu); back.addEventListener('pointerdown', e => { if (e.target === back) close(); });
-    ML.$('#overlays').append(back); ML.pushBack(handler);
-  }
-  { let lpT = 0;
-    const stop = () => { clearTimeout(lpT); lpT = 0; };
-    bPlay.addEventListener('pointerdown', () => { stop(); lpT = setTimeout(() => { lpT = 0; lpFired = true; loopMenu(); }, 450); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => bPlay.addEventListener(ev, stop));
+  { let lpT = 0, start = null, wheel = null, pick = null;
+    const setLoop = v => { P.loop = v; ML.lsSet('ml.loop', v ? '1' : '0'); bPlay.classList.toggle('loop', v); ML.toast(v ? 'Putar: ulangi terus' : 'Putar: sekali', 1600); };
+    const open = () => {
+      if (wheel) return; clearTimeout(lpT); lpT = 0;
+      const r = bPlay.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top;
+      const chip = (v, icon, label, dx) => h('div', { class: 'pw-chip' + (P.loop === v ? ' cur' : ''), style: { left: clamp(cx + dx, 50, innerWidth - 50) + 'px', top: Math.max(8, cy - 82) + 'px' } }, h('i', { text: icon }), h('span', { text: label }));
+      wheel = h('div', { class: 'pwheel' }, chip(true, '↻', 'Ulang-ulang', -70), chip(false, '→|', 'Sekali', 70));
+      ML.$('#overlays').append(wheel);
+      try { navigator.vibrate && navigator.vibrate(12); } catch (e) { /* abaikan */ }
+    };
+    const aim = e => {
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      pick = dy < -22 && Math.abs(dx) > 10 ? dx < 0 : null; // true = ulangi, false = sekali
+      if (wheel) [...wheel.children].forEach((c, i) => c.classList.toggle('on', pick !== null && pick === (i === 0)));
+    };
+    const end = apply => {
+      clearTimeout(lpT); lpT = 0; start = null;
+      if (wheel) { wheel.remove(); wheel = null; if (apply && pick !== null) setLoop(pick); else if (apply) ML.toast('Tahan lalu geser ke kiri-atas atau kanan-atas', 1800); }
+      pick = null;
+    };
+    bPlay.addEventListener('pointerdown', e => {
+      end(false); start = { x: e.clientX, y: e.clientY };
+      try { bPlay.setPointerCapture(e.pointerId); } catch (x) { /* abaikan */ }
+      lpT = setTimeout(open, 350);
+    });
+    bPlay.addEventListener('pointermove', e => { if (!start) return; if (!wheel && e.clientY - start.y < -18) open(); aim(e); });
+    bPlay.addEventListener('pointerup', e => {
+      if (!start) return;
+      aim(e); const tap = !wheel && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 24;
+      end(true); if (tap) togglePlay();
+    });
+    bPlay.addEventListener('pointercancel', () => end(false));
     bPlay.addEventListener('contextmenu', e => e.preventDefault()); }
   function togglePlay() { if (P.playing) P.pause(); else if (!P.dur()) ML.toast('Tambahkan layer dulu'); else P.play(); }
   P.onstate = on => { bPlay.innerHTML = I(on ? 'pause' : 'play'); };

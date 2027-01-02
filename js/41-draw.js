@@ -30,7 +30,7 @@ function shell(D, title, onCancel) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   cvs.width = Math.max(2, Math.round(P.width * dpr)); cvs.height = Math.max(2, Math.round(P.height * dpr));
   D.root.append(head, cvs, panel);
-  const handler = () => { onCancel(); return true; };
+  const handler = () => { onCancel(); return true; }; // tetap di tumpukan sampai close(); jangan didaftarkan ulang
   ML.pushBack(handler);
   const map = () => { const b = D.box.getBoundingClientRect(), c = cvs.getBoundingClientRect(); return { k: b.width / D.vw(), ox: b.left - c.left, oy: b.top - c.top, b, c }; };
   const toComp = e => { const b = D.box.getBoundingClientRect(); return { x: (e.clientX - b.left) / b.width * D.vw(), y: (e.clientY - b.top) / b.height * D.vh() }; };
@@ -121,10 +121,14 @@ function freehand(D) {
   S.panel.append(h('div', { class: 'dw-body' }, h('div', { class: 'dw-main' }, h('div', { class: 'dw-size' }, h('span', { class: 'dw-dotbox' }, dot), range, val), cr.el), h('div', { class: 'dw-tools' }, tools)));
   dotUpd(); show();
 
-  let closed = false;
+  let closed = false, asking = false;
   function close() { if (closed) return; closed = true; cancelAnimationFrame(raf); S.close(); }
   async function cancel() {
-    if (strokes.length && !(await ML.dialog({ title: 'Buang gambar?', text: 'Coretan yang belum disimpan akan hilang.', ok: 'Buang', danger: true }))) { ML.pushBack(S.handler); return; }
+    if (closed || asking) return;
+    if (strokes.length) {
+      asking = true; const ok = await ML.dialog({ title: 'Buang gambar?', text: 'Coretan yang belum disimpan akan hilang.', ok: 'Buang', danger: true }); asking = false;
+      if (!ok) return;
+    }
     close();
   }
   async function done() {
@@ -273,10 +277,14 @@ function vector(D, edit) {
     h('div', { class: 'dw-main' }, pad, h('div', { class: 'dw-size' }, cbtn, fillBtn, h('span', { class: 'dw-lbl', text: 'Garis' }), range, wv))));
   draw();
 
-  let isClosed = false;
+  let isClosed = false, asking = false;
   function close() { if (isClosed) return; isClosed = true; S.close(); if (D.onClose) D.onClose(); }
   async function cancel() {
-    if (changed && pts.length && !(await ML.dialog({ title: 'Buang perubahan?', text: 'Titik yang belum disimpan akan hilang.', ok: 'Buang', danger: true }))) { ML.pushBack(S.handler); return; }
+    if (isClosed || asking) return;
+    if (changed && pts.length) {
+      asking = true; const ok = await ML.dialog({ title: 'Buang perubahan?', text: 'Titik yang belum disimpan akan hilang.', ok: 'Buang', danger: true }); asking = false;
+      if (!ok) return;
+    }
     close();
   }
   function done() {

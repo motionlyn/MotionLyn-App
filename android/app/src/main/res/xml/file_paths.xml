@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hanya folder APK update yang boleh dibaca pemasang Android -->
+<!-- Hanya folder APK update (pemasang Android) dan gambar yang sedang dibagikan -->
 <paths>
     <external-cache-path name="update" path="updates/" />
     <cache-path name="update_int" path="updates/" />
+    <cache-path name="share" path="share/" />
 </paths>

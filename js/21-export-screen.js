@@ -76,7 +76,7 @@ ML.exportScreen = A => {
     const k = st.opt; if (!dur() && !['pack', 'drive', 'xml'].includes(k)) { ML.toast('Proyek masih kosong'); return; }
     if (k === 'video') { close(); A.exportVideo(vopts()); return; }
     await A.save(true);
-    if (k === 'pack') { close(); ML.linkml.packSheet(proj, async () => { try { ML.toast('Menyiapkan file .ml…'); await save(await ML.buildML(proj), 'ml', 'application/octet-stream'); } catch (e) { ML.toast('Gagal ekspor: ' + e.message, 4500); } }); return; }
+    if (k === 'pack') { close(); ML.linkml.packSheet(proj, async () => { try { ML.toast('Menyiapkan file .ml…'); await save(await ML.buildML(proj), 'ml', 'application/octet-stream'); } catch (e) { ML.toast('Gagal ekspor: ' + e.message, 4500); } }, async () => { const [w, hh] = ML.calcSize(proj.w, proj.h, 720), t = Math.max(0, Math.min(P.t, dur() - 0.001)); await prep(t); return frame(t, w, hh); }); return; }
     if (k === 'drive') { close(); ML.gdrive.export(proj); return; }
     if (k === 'xml') { close(); ML.amExportUi(proj); return; }
     try {

@@ -23,6 +23,7 @@ import android.view.WindowManager;
 import android.webkit.*;
 import android.widget.Toast;
 
+import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.ByteArrayOutputStream;
@@ -461,6 +462,30 @@ public class MainActivity extends Activity {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Throwable ignored) {}
                 }
             });
+        }
+        // ---------- bagikan link / kartu QR lewat menu "Bagikan" Android ----------
+        @JavascriptInterface public String shareText(String text) {
+            try {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(i, "Bagikan link"));
+                return "ok";
+            } catch (Throwable e) { return String.valueOf(e.getMessage()); }
+        }
+        @JavascriptInterface public String shareImage(String b64, String name, String text) {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                if (!dir.isDirectory() && !dir.mkdirs()) return "folder tidak bisa dibuat";
+                File[] old = dir.listFiles();
+                if (old != null) for (File o : old) o.delete();
+                File f = new File(dir, name == null ? "MotionLynQR.png" : name.replaceAll("[^A-Za-z0-9._ -]", "_"));
+                try (OutputStream out = new FileOutputStream(f)) { out.write(Base64.decode(b64, Base64.DEFAULT)); }
+                Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, text);
+                i.setClipData(android.content.ClipData.newRawUri("", u));
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(i, "Bagikan gambar"));
+                return "ok";
+            } catch (Throwable e) { return String.valueOf(e.getMessage()); }
         }
         @JavascriptInterface public boolean saveChunk(String b64) {
             try { if (saveOut == null) return false; saveOut.write(Base64.decode(b64, Base64.DEFAULT)); return true; }

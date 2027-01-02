@@ -189,11 +189,10 @@ ML.Editor = function (proj) {
   function drawOverlay(t) {
     const g = ov.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, ov.width, ov.height);
     const k = box.clientWidth / vw(), dpr = window.devicePixelRatio || 1, ox = box.offsetLeft, oy = box.offsetTop; // k = piksel CSS per satuan komposisi
-    const frame = (L, handle, plain) => {
+    const frame = (L, handle) => {
       const q = ML.geom(L, t), m = midPt(q), hw = q.w * q.sx * k / 2, hh = q.h * q.sy * k / 2; // posisi bingkai di dalam area preview
       g.save(); g.scale(dpr, dpr); g.translate(ox + m.x * k, oy + m.y * k); g.rotate(q.rot);
       g.strokeStyle = locked(L) ? '#ff7a45' : ML.accentColor(); g.lineWidth = 1; g.strokeRect(-hw, -hh, 2 * hw, 2 * hh);
-      if (plain) { g.restore(); return; }
       if (handle && !locked(L)) { g.fillStyle = '#1d0f26'; g.beginPath(); g.arc(hw, hh, 8, 0, Math.PI * 2); g.fill(); g.stroke(); }
       // titik tengah hitbox: patokan untuk dipaskan ke garis +; berubah hijau saat menempel
       const hit = handle && ST.guide && (ST.guide.x || ST.guide.y);
@@ -212,11 +211,8 @@ ML.Editor = function (proj) {
       line(W / 2, 0, W / 2, H, hit.x); line(0, H / 2, W, H / 2, hit.y);
       g.restore();
     }
-    if (ST.mm) { /* pilih banyak: bingkai tipis tiap layer terpilih, dipotong di dalam komposisi (tanpa titik); disembunyikan saat diputar */
-      if (P.playing) return;
-      g.save(); g.beginPath(); g.rect(ox * dpr - 1, oy * dpr - 1, box.clientWidth * dpr + 2, box.clientHeight * dpr + 2); g.clip();
-      for (const id of ST.multi) { const M = proj.layers.find(l => l.id === id); if (M && M.type !== 'audio' && !M.hidden && inRange(M, t)) frame(M, false, true); }
-      g.restore();
+    if (ST.mm) { /* pilih banyak: tiap layer terpilih punya bingkai + titik tengah, tetap tampil saat diputar (tanpa pegangan) */
+      for (const id of ST.multi) { const M = proj.layers.find(l => l.id === id); if (M && M.type !== 'audio' && !M.hidden && inRange(M, t)) frame(M, false); }
       return;
     }
     const L = sel(); if (!L || L.type === 'audio' || !inRange(L, t)) return;

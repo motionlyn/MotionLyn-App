@@ -96,7 +96,9 @@ ML.SHAPES = SHAPES;
 const shapeSvg = d => '<svg viewBox="-110 -110 220 220"><path d="' + d + '" fill="currentColor"/></svg>';
 
 /* ================= sumber media ================= */
-const native = () => !!(window.AndroidBridge && AndroidBridge.mediaList);
+/* metode galeri ada di jembatan "MotionLynNative" (kelas NativeSave), BUKAN "AndroidBridge". v0.5.43 salah pakai: galeri di HP selalu kosong. */
+const NB = () => window.MotionLynNative;
+const native = () => !!(NB() && NB().mediaList);
 const waiting = {}; let permCbs = [], seq = 0;
 window.__mlMedia = (id, data) => { const w = waiting[id]; if (w) { delete waiting[id]; w(data); } };
 window.__mlMediaPerm = () => permCbs.forEach(f => { try { f(); } catch (e) { /* abaikan */ } });
@@ -123,9 +125,9 @@ function mapAudio(r) {
 async function load(type) {
   if (!native()) return picked[type].slice();
   if (!cache[type]) {
-    if (!AndroidBridge.mediaHas(type)) return null;
+    if (!NB().mediaHas(type)) return null;
     const data = await new Promise(res => {
-      const id = type + (++seq); waiting[id] = res; AndroidBridge.mediaList(id, type);
+      const id = type + (++seq); waiting[id] = res; NB().mediaList(id, type);
       setTimeout(() => { if (waiting[id]) { delete waiting[id]; res({ error: 'waktu habis' }); } }, 30000);
     });
     if (data.error) throw new Error(data.error);
@@ -160,8 +162,8 @@ function lazyFill(box, list, make, horizontal, step = 48) {
 const needPerm = (type, again) => {
   const box = h('div', { class: 'addp-empty' },
     h('p', { text: type === 'audio' ? 'Izinkan akses audio supaya lagu di HP muncul di sini.' : 'Izinkan akses galeri supaya foto & video muncul di sini.' }),
-    h('button', { class: 'btn primary', text: 'Izinkan', onclick: () => AndroidBridge.mediaRequest(type) }));
-  permCbs = [() => { if (AndroidBridge.mediaHas(type)) { permCbs = []; cache[type] = null; again(); } }];
+    h('button', { class: 'btn primary', text: 'Izinkan', onclick: () => NB().mediaRequest(type) }));
+  permCbs = [() => { if (NB().mediaHas(type)) { permCbs = []; cache[type] = null; again(); } }];
   return box;
 };
 

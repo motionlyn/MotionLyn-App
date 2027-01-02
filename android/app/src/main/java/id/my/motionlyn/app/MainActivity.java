@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private Updater updater;
     private MediaLib mediaLib;
+    private ProjectStore store;
     private final ExecutorService net = Executors.newFixedThreadPool(3);
     private HyperNative hyper;
     private ValueCallback<Uri[]> fileCallback;
@@ -88,6 +89,7 @@ public class MainActivity extends Activity {
         hyper = new HyperNative(this);
         updater = new Updater(this, web);
         mediaLib = new MediaLib(this, web);
+        store = new ProjectStore(this);
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.addJavascriptInterface(new NativeSave(), "MotionLynNative"); // dipakai ML.saveBlob (js/01-core.js) agar nama file MotionLyn... terpakai
 
@@ -98,6 +100,7 @@ public class MainActivity extends Activity {
                 if (HOST.equals(r.getUrl().getHost()) && AmNet.matches(r.getUrl())) return AmNet.handle(r);
                 if (HOST.equals(r.getUrl().getHost()) && MocNet.matches(r.getUrl())) return MocNet.handle(r);
                 if (HOST.equals(r.getUrl().getHost()) && MediaLib.matches(r.getUrl())) return MediaLib.handle(getApplicationContext(), r);
+                if (HOST.equals(r.getUrl().getHost()) && ProjectStore.matches(r.getUrl())) return ProjectStore.handle(getApplicationContext(), r);
                 return loader.shouldInterceptRequest(r.getUrl());
             }
 
@@ -163,19 +166,14 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Izin penyimpanan ----------
+    /** Android 10 ke bawah. Android 11+ memakai izin "Akses semua file" (lihat onAllowStorage). */
     private String[] storagePerms() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            return new String[]{
-                    Manifest.permission.READ_MEDIA_IMAGES,
-                    Manifest.permission.READ_MEDIA_VIDEO,
-                    Manifest.permission.READ_MEDIA_AUDIO};
-        }
-        if (Build.VERSION.SDK_INT >= 29) return new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
-        return new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}; // Android 9 ke bawah menulis file langsung
+        return new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE};
     }
 
     private boolean hasStorage() {
         if (Build.VERSION.SDK_INT < 23) return true; // Android 5: izin sudah diberikan saat pasang
+        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
         for (String p : storagePerms()) {
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
         }
@@ -189,7 +187,9 @@ public class MainActivity extends Activity {
 
         storageDialog = new AlertDialog.Builder(this)
                 .setTitle("Izinkan akses penyimpanan")
-                .setMessage("Izinkan storage supaya proyek kamu tidak hilang.")
+                .setMessage(Build.VERSION.SDK_INT >= 30
+                        ? "Aktifkan \"Akses semua file\" supaya salinan proyek disimpan di folder MotionLyn di penyimpanan HP, jadi tidak hilang walau data aplikasi terhapus."
+                        : "Izinkan penyimpanan supaya salinan proyek disimpan di folder MotionLyn di HP, jadi tidak hilang walau data aplikasi terhapus.")
                 .setCancelable(false)
                 .setPositiveButton("Izinkan", null)
                 .setNegativeButton("Ingatkan nanti", null)
@@ -208,8 +208,18 @@ public class MainActivity extends Activity {
 
     private void onAllowStorage() {
         if (Build.VERSION.SDK_INT < 23) return;
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.fromParts("package", getPackageName(), null)));
+            } catch (Exception e) {
+                try { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
+                catch (Exception ignored) { Toast.makeText(this, "Buka Pengaturan > Aplikasi > MotionLyn > Izin", Toast.LENGTH_LONG).show(); }
+            }
+            return;
+        }
         SharedPreferences sp = getSharedPreferences("ml_perm", MODE_PRIVATE);
-        boolean asked = sp.getBoolean("storage_asked", false);
+        boolean asked = sp.getBoolean("storage_asked_w", false);
         boolean rationale = false;
         for (String p : storagePerms()) {
             if (shouldShowRequestPermissionRationale(p)) rationale = true;
@@ -222,7 +232,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Buka Izin lalu aktifkan Penyimpanan", Toast.LENGTH_LONG).show();
             } catch (Exception ignored) {}
         } else {
-            sp.edit().putBoolean("storage_asked", true).apply();
+            sp.edit().putBoolean("storage_asked_w", true).apply();
             requestPermissions(storagePerms(), REQ_STORAGE);
         }
     }
@@ -373,6 +383,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void mediaRequest(final String type) { runOnUiThread(() -> mediaLib.request(type)); }
         @JavascriptInterface public void mediaList(String id, String type) { mediaLib.list(id, type); }
 
+        // ---------- salinan proyek di penyimpanan HP (js/42-backup.js, ProjectStore.java) ----------
+        @JavascriptInterface public boolean storeOk() { return ProjectStore.allowed(MainActivity.this); }
+        @JavascriptInterface public void storeRequest() { runOnUiThread(() -> { if (!hasStorage()) onAllowStorage(); else notifyStore(); }); }
+        @JavascriptInterface public String storeList() { return store.list(); }
+        @JavascriptInterface public double storeStamp(String pid) { return store.stamp(pid); }
+        @JavascriptInterface public boolean storeText(String pid, String name, String text) { return store.writeText(pid, name, text); }
+        @JavascriptInterface public double storeSize(String pid, String mid) { return store.mediaSize(pid, mid); }
+        @JavascriptInterface public boolean storeBegin(String pid, String mid) { return store.begin(pid, mid); }
+        @JavascriptInterface public boolean storeChunk(String b64) { return store.chunk(b64); }
+        @JavascriptInterface public boolean storeEnd(String pid, String mid, double size) { return store.end(pid, mid, size); }
+        @JavascriptInterface public void storeDelete(String pid) { store.remove(pid); }
+
         /** Unduh link hasil ke Download/MotionLynApp lewat pengelola unduhan Android. */
         @JavascriptInterface public String download(String url, String name) {
             try {
@@ -438,10 +460,15 @@ public class MainActivity extends Activity {
         } else if (req == REQ_STORAGE) {
             closeStoragePromptIfGranted();
             mediaLib.notifyPermission();
+            notifyStore();
         } else if (req == REQ_PERM && pendingPermission != null) {
             pendingPermission.grant(pendingPermission.getResources());
             pendingPermission = null;
         }
+    }
+
+    private void notifyStore() {
+        web.post(() -> web.evaluateJavascript("window.__mlStore&&window.__mlStore()", null));
     }
 
     @Override
@@ -452,7 +479,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onPause() { super.onPause(); web.onPause(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); closeStoragePromptIfGranted(); if (updater != null) updater.onResume(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); closeStoragePromptIfGranted(); notifyStore(); mediaLib.notifyPermission(); if (updater != null) updater.onResume(); }
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
         if (storageDialog != null && storageDialog.isShowing()) storageDialog.dismiss();

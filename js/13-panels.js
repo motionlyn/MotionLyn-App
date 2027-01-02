@@ -601,9 +601,11 @@ ML.Panels = function (E) {
   function mediaInfo(L) {
     const it = ML.media.items.get(L.mediaId); if (!it) { ML.toast('Layer ini tidak memakai media'); return; }
     const row = (a, b) => h('div', { class: 'irow' }, h('span', { text: a }), h('b', { text: b }));
-    ML.sheet('Info Media', body => body.append(row('Nama', it.name), row('Jenis', it.kind + (it.mime ? ' (' + it.mime + ')' : '')), row('Ukuran file', ML.fmtSize(it.size || 0)),
-      it.w ? row('Resolusi', it.w + ' × ' + it.h) : null, it.dur ? row('Durasi', ML.fmt(it.dur, proj.fps) + ' (' + it.dur.toFixed(2) + ' dtk)') : null,
-      L.fit ? row('Penyesuaian', { fit: 'Sesuaikan', fill: 'Isi', stretch: 'Regangkan' }[L.fit]) : null));
+    const fromVideo = L.type === 'audio' && (it.kind === 'video' || /^video\//.test(it.mime || '')); // lagu yang diambil dari file video (umum di preset AM / hasil ekstrak)
+    const jenis = fromVideo ? 'audio (dari file video' + (it.mime ? ' ' + it.mime.split('/')[1].toUpperCase() : '') + ')' : it.kind + (it.mime ? ' (' + it.mime + ')' : '');
+    ML.sheet('Info Media', body => body.append(...[row('Nama', it.name), row('Jenis', jenis), row('Ukuran file', ML.fmtSize(it.size || 0)),
+      it.w && !fromVideo ? row('Resolusi', it.w + ' × ' + it.h) : null, it.dur ? row('Durasi', ML.fmt(it.dur, proj.fps) + ' (' + it.dur.toFixed(2) + ' dtk)') : null,
+      L.fit ? row('Penyesuaian', { fit: 'Sesuaikan', fill: 'Isi', stretch: 'Regangkan' }[L.fit]) : null].filter(Boolean)));
   }
 
   /* ================= preset animasi ================= */
@@ -654,7 +656,7 @@ ML.Panels = function (E) {
     if (L.type === 'shape' || L.type === 'text') items.push([(L.shape || L.text).noFill ? 'Kembalikan isi' : 'Jadi outline', () => toOutline(L)]);
     if (L.type === 'video' || L.type === 'audio') items.push(['Volume', () => openPanel('volume')]);
     if (isMedia(L)) items.push(['Info media', () => mediaInfo(L)]);
-    if (L.type === 'video') items.push(['3D Tracking', () => ML.track3d(E, L)]);
+    if (L.type === 'video') items.push(['Ekstrak audio', () => E.extractAudio(L)], ['3D Tracking', () => ML.track3d(E, L)]);
     items.push(['Naikkan layer', () => E.moveSel(1)], ['Turunkan layer', () => E.moveSel(-1)], ['Hapus keyframe', () => clearKeys(L)]);
     popMenu(items, close => h('div', { class: 'pm-tags' },
       h('button', { class: 'tagbtn none' + (!L.tag ? ' on' : ''), html: I('x'), title: 'Tanpa label', onclick: () => { E.cp(); L.tag = null; E.changed(true); close(); } }),
@@ -825,6 +827,7 @@ ML.Panels = function (E) {
     }
     const styled = L.type === 'shape' || L.type === 'text' || ((L.type === 'image' || L.type === 'video') && !L.ph3 && !L.glb);
     if (e3) host.append(e3);
+    if (L.type === 'video') host.append(h('button', { class: 'e3-open', html: I('audio') + '<span>Ekstrak Audio</span>', onclick: () => E.extractAudio(L) }));
     host.append(h('div', { class: 'trow r3' }, tt('fill', 'Color & Fill', () => openPanel('color'), styled ? null : 'Color & Fill tidak tersedia untuk layer ini'),
       tt('border', 'Border & Bayangan', () => openPanel('border')), tt('layers', 'Blending & Opacity', () => openPanel('blend'))),
     h('div', { class: 'trow r4' }, tt('move', 'Move & Transform', () => openPanel('xform')),

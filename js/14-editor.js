@@ -925,6 +925,27 @@ ML.Editor = function (proj) {
       pushLayer(ML.makeLayer(proj, 'audio', { name: (ML.rename ? ML.rename.stem(f.name) : f.name.replace(/\.[^.]+$/, '')), mediaId: it.id, start: P.t, dur: Math.max(0.1, it.dur), srcDur: it.dur }));
     } catch (e) { ML.toast(e.message, 3500); }
   }
+  /** pisahkan suara video jadi layer audio sendiri (file yang sama, tidak disalin); videonya dibisukan */
+  let extracting = false;
+  async function extractAudio(L) {
+    if (!L || L.type !== 'video' || !guard(L) || extracting) return;
+    const it = ML.media.items.get(L.mediaId); if (!it) { ML.toast('Media tidak ditemukan'); return; }
+    const twin = proj.layers.find(a => a.type === 'audio' && a.mediaId === it.id && Math.abs(a.start - L.start) < 0.01 && Math.abs(a.trimIn - L.trimIn) < 0.01);
+    if (twin) { ML.toast('Audio video ini sudah diekstrak'); return; }
+    extracting = true;
+    try {
+      ML.toast('Mengambil audio…', 1500);
+      if (!await ML.media.hasSound(it)) { ML.toast('Video ini tidak punya suara yang bisa diambil', 3000); return; }
+      if (!document.body.contains(cv) || !proj.layers.includes(L)) return;
+      cp();
+      const N = ML.makeLayer(proj, 'audio', { name: 'Audio ' + L.name, mediaId: it.id, start: L.start, dur: L.dur, srcDur: L.srcDur || it.dur });
+      N.start = L.start; N.dur = L.dur; N.trimIn = L.trimIn; N.volume = L.volume; if (L.gid) N.gid = L.gid;
+      L.muted = true; const el = ML.media.els.get(L.id); if (el) ML.audio.setVolume(el, L);
+      proj.layers.splice(proj.layers.indexOf(L), 0, N);
+      ST.sel = N.id; ST.kf = null; renderBar(); changed(true);
+      ML.toast('Audio dipisah jadi layer sendiri. Suara video dibisukan.', 3000);
+    } finally { extracting = false; }
+  }
   /** ubah suara layer audio terpilih jadi cewek (layer baru, layer asli dibisukan) */
   function voiceFemale(L) {
     const it = ML.media.items.get(L.mediaId); if (!it) { ML.toast('Media tidak ditemukan'); return; }
@@ -1062,7 +1083,7 @@ ML.Editor = function (proj) {
 
   pv.append(preBar);
   const E = { proj, P, ST, snapCenter, endDrag, compW: () => vw(), midOf: (L, t) => midPt(ML.geom(L, t)), askUnlock, rend, box, top, tools, pframe, nameIn, sel, select, cp, changed, scheduleSave, guard, eps, buildLanes, draw, exit, settingsSheet, exportSheet,
-    multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, zoneOf, extendToHead, moveToHead, toggleLock, toggleMute, toggleHide, voiceFemale, moveSel, editPoints, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
+    multiMode, selectAll, groupSel, groupMulti, openGroup, exitGroup, ungroupSel, dupSel, delSel, splitSel, trimStart, trimEnd, zoneOf, extendToHead, moveToHead, toggleLock, toggleMute, toggleHide, voiceFemale, extractAudio, moveSel, editPoints, renderBar, setUi, relayout: () => { layoutPv(); buildLanes(); } };
   const PN = ML.Panels(E);
 
   ST.pvH = modeH(ST.pvMode);

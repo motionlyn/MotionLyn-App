@@ -37,6 +37,7 @@ ML.home = (() => {
       h('header', { class: 'home-top' }, h('button', { class: 'icon-btn dark', html: I('menu'), title: 'Panduan & tentang', onclick: () => ML.guide() }),
         h('div', { class: 'brand' }, 'MotionLyn', h('sup', { text: 'beta' })), h('button', { class: 'icon-btn dark', title: 'AI', 'aria-label': 'AI', html: ML.icon('fx'), onclick: () => ML.moc.aiMenu() }), h('button', { class: 'icon-btn dark', title: 'Downloader', 'aria-label': 'Downloader', html: I('import'), onclick: () => ML.aio.open() }), h('button', { class: 'icon-btn dark', title: 'Chat Global (beta)', 'aria-label': 'Chat Global (beta)', html: I('chat'), onclick: () => ML.chat.open() }), h('button', { class: 'icon-btn dark', html: I('gear'), title: 'Pengaturan', 'aria-label': 'Pengaturan', onclick: () => ML.settings.open() }), h('img', { class: 'avatar', onclick: () => ML.srcTap(), src: 'img/Icon.png' })),
       h('div', { class: 'home-scroll' }, importCard,
+        ML.backup && ML.backup.needsPermission() && projects.length ? h('div', { class: 'card bkwarn' }, h('div', { class: 'imp-t', text: 'Proyek belum disalin ke penyimpanan HP' }), h('button', { class: 'btn soft', text: 'Aktifkan', onclick: () => ML.backup.request() })) : null,
         tab === 'home' ? [
           h('div', { class: 'sec' }, h('h2', { text: 'Proyek terbaru' }), h('a', { text: 'Lihat semua', onclick: () => show('projects') })),
           h('div', { class: 'newcard', onclick: newProject }, h('span', { class: 'plus', html: I('plus') }), h('b', { text: 'Buat Proyek Baru' })),
@@ -72,7 +73,7 @@ ML.home = (() => {
 
   function about() {
     ML.sheet('MotionLyn', b => b.append(
-      h('p', { class: 'dlg-text', html: '<b>Versi ' + ML.LABEL + '</b><br>Editor video &amp; motion untuk Android. Proyek tersimpan otomatis di perangkat.' }),
+      h('p', { class: 'dlg-text', html: '<b>Versi ' + ML.LABEL + '</b><br>Editor video &amp; motion untuk Android. Proyek tersimpan otomatis di perangkat; di aplikasi Android salinannya juga ada di folder MotionLyn di penyimpanan HP.' }),
       h('p', { class: 'dlg-text', html: '<b>Cara cepat</b><br>• Geser timeline untuk scrub; playhead ada di tengah.<br>• Cubit dua jari untuk zoom timeline.<br>• Ketuk layer untuk memilih, lalu seret untuk memindah atau tarik tepinya untuk memotong.<br>• Tombol ◆ di panel properti membuat keyframe; buka tab Keyframe untuk mengatur kurva.<br>• Ekspor proyek (.ml) menyimpan foto, audio, video, dan data edit dalam satu file.' })));
   }
 

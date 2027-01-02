@@ -301,7 +301,7 @@ ML.player = {
         const silent = prof.skipSilent && !ML.exporting && L.type === 'audio' && (L.muted || L.volume <= 0); // layer audio senyap tidak perlu diputar
         if (silent || (allow && !allow.has(L.id) && L.type === 'audio')) { if (!el.paused) el.pause(); continue; }
         if (el.paused) { if (Math.abs(el.currentTime - target) > 0.05) el.currentTime = target; el._fix = now; el.play().catch(() => { }); }
-        else if (Math.abs(el.currentTime - target) > drift && (ML.exporting || !el._fix || now - el._fix >= prof.gap)) { el.currentTime = target; el._fix = now; }
+        else if (Math.abs(el.currentTime - target) > drift && (ML.exporting || (!el.seeking && el.readyState >= 3 && (!el._fix || now - el._fix >= prof.gap)))) { el.currentTime = target; el._fix = now; } // jangan lompat lagi selagi masih memuat (bikin bisu)
       } else {
         if (!el.paused) el.pause();
         if (L.type === 'video' && Math.abs(el.currentTime - target) > 0.02) el.currentTime = target;

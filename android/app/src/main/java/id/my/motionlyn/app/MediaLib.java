@@ -63,6 +63,7 @@ final class MediaLib {
     /** cukup salah satu (foto atau video) untuk galeri */
     boolean has(String type) {
         if (Build.VERSION.SDK_INT < 23) return true;
+        if (Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager()) return true;
         for (String p : perms(type)) {
             if (act.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) return true;
         }

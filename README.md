@@ -1,7 +1,13 @@
-# MotionLyn (App) · v0.5.46 beta
+# MotionLyn (App) · v0.5.47 beta
 
 Repo ini membangun APK lewat GitHub Actions (`.github/workflows/build.yml`): file web (`index.html`, `css`, `js`, `img`, `am`, `effects`)
 disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil ada di **Actions → artifact** dan **Releases**.
+
+## Yang baru di v0.5.47
+
+- **Link ML:** "Dari link" jadi **Link ML**. Tempel link `hiurakyuu.web.id/#mlproyek/file/<nomor>/<kode>` untuk mengunduh dan mengimpor proyek.
+- **Paket Proyek:** Ekspor → Paket Proyek → **Unggah & buat link** (atau simpan file .ml ke HP seperti biasa). Siapa pun yang punya link bisa mengunduh proyeknya.
+- "Bagikan via link" yang lama (hanya jalan di claude.ai) diganti dengan Link ML.
 
 ## Yang baru di v0.5.46
 
@@ -92,7 +98,7 @@ disalin ke `android/app/src/main/assets`, lalu `gradle assembleRelease`. Hasil a
 - Impor XML Alight Motion: warna grup, kecepatan grup, efek pada objek null, Repeat Line, ukuran bentuk Pie, bayangan/bingkai yang dimatikan, glow pada layer berefek, dan bingkai stiker PNG mengikuti bentuk gambar.
 - Ekspor XML kini menyimpan parameter bentuk AM (jari-jari, sudut, dan lain-lain).
 - Preset yang sudah terlanjur diimpor perlu **diimpor ulang** dari XML aslinya supaya mendapat perbaikan impor.
-- versionName `0.5.46 beta`, versionCode `546`.
+- versionName `0.5.47 beta`, versionCode `547`.
 
 ## Yang baru di v0.5.33
 - **Pinggiran seperti kaca pecah** diperbaiki: efek geser/gelombang/buram pada layer **Lift** (salin latar) sekarang memakai piksel tepi, bukan menyisakan celah yang memperlihatkan gambar di bawahnya.

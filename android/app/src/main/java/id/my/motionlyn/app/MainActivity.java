@@ -373,6 +373,37 @@ public class MainActivity extends Activity {
             upBuf = null;
             net.execute(() -> reply(id, data == null ? new MocNet.Reply(0, new byte[0]) : MocNet.upload(data.toByteArray(), name, mime)));
         }
+        // ---------- unggah Paket Proyek (js/43-linkml.js) ----------
+        private File projFile;
+        private OutputStream projOut;
+
+        @JavascriptInterface public boolean netProjBegin() {
+            closeProj(true);
+            try { projFile = File.createTempFile("paket", ".mlproj", getCacheDir()); projOut = new FileOutputStream(projFile); return true; }
+            catch (Exception e) { closeProj(true); return false; }
+        }
+        @JavascriptInterface public boolean netProjChunk(String b64) {
+            try { projOut.write(Base64.decode(b64, Base64.DEFAULT)); return true; }
+            catch (Throwable e) { closeProj(true); return false; }
+        }
+        @JavascriptInterface public void netProjSend(String id, String name, String key) {
+            closeProj(false);
+            final File f = projFile;
+            projFile = null;
+            if (id == null || !id.matches("[a-z0-9]{1,40}")) return;
+            net.execute(() -> {
+                MocNet.Reply r = f == null ? new MocNet.Reply(0, new byte[0]) : MocNet.uploadProject(f, name, key, pct ->
+                        runOnUiThread(() -> { if (!isDestroyed()) web.evaluateJavascript("window.__mlUp&&window.__mlUp('" + id + "'," + pct + ")", null); }));
+                if (f != null) f.delete();
+                reply(id, r);
+            });
+        }
+        @JavascriptInterface public void netProjCancel() { MocNet.cancelProject(); closeProj(true); }
+        private void closeProj(boolean drop) {
+            try { if (projOut != null) projOut.close(); } catch (Exception ignored) {}
+            projOut = null;
+            if (drop && projFile != null) { projFile.delete(); projFile = null; }
+        }
         private void reply(String id, MocNet.Reply r) {
             if (id == null || !id.matches("[a-z0-9]{1,40}")) return;
             final String js = "window.__mocNet&&window.__mocNet('" + id + "'," + r.status + ",'" + Base64.encodeToString(r.body, Base64.NO_WRAP) + "')";

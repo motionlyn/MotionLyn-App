@@ -1,5 +1,5 @@
 'use strict';
-/* Layar Ekspor & Bagikan: video MP4, link, paket .ml, Drive, frame PNG/JPG, urutan gambar (ZIP), GIF */
+/* Layar Ekspor & Bagikan: video MP4, Paket Proyek (link/.ml), Drive, frame PNG/JPG, urutan gambar (ZIP), GIF */
 ML.drawChecker = (ctx, W, H) => { const s = Math.max(8, Math.round(Math.min(W, H) / 40)); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#cfcfcf'; for (let y = 0; y * s < H; y++) for (let x = (y & 1); x * s < W; x += 2) ctx.fillRect(x * s, y * s, s, s); };
 ML.gifEncodeJS = (frames, W, H, delay, tr) => {
   const o = [], w = (...a) => { for (const x of a) o.push(x); };
@@ -36,12 +36,12 @@ ML.exportScreen = A => {
   const dims = () => st.short ? ML.calcSize(proj.w, proj.h, st.short) : [proj.w & ~1, proj.h & ~1];
   const FPS = () => st.fps || proj.fps, dur = () => P.dur();
   const est = () => { const [w, hh] = dims(), f = FPS(), n = Math.ceil(dur() * f);
-    const b = { video: ML.clamp(Math.round(w * hh * f * 0.12), 2e6, 60e6) * dur() / 8, png: w * hh * 1.2, jpg: w * hh * .3, seq: w * hh * 1.2 * n, gif: w * hh * .35 * n, pack: 0, link: 0, drive: 0 }[st.opt];
+    const b = { video: ML.clamp(Math.round(w * hh * f * 0.12), 2e6, 60e6) * dur() / 8, png: w * hh * 1.2, jpg: w * hh * .3, seq: w * hh * 1.2 * n, gif: w * hh * .35 * n, pack: 0, drive: 0 }[st.opt];
     return b ? (b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : (b / 1e6).toFixed(1) + ' MB') : '—'; };
   const free = h('b', { text: '…' }), size = h('b', { text: '—' });
   try { navigator.storage.estimate().then(e => { free.textContent = ((e.quota - e.usage) / 1e9).toFixed(1) + ' GB'; }); } catch (e) { free.textContent = '—'; }
   const sel = (opts, get, set) => h('select', { class: 'sel wide', onchange: e => { set(+e.target.value); size.textContent = est(); } }, ...opts.map(([v, l]) => h('option', { value: v, text: l, selected: get() === v })));
-  const OPTS = [['video', 'video', 'Video MP4', () => dims().join('×') + ' • ' + FPS() + ' fps' + (st.alpha ? (st.alpha === 1 ? ' • WebM transparan + audio' : ' • WebM transparan tanpa audio') : '')], ['link', 'export', 'Bagikan via Link', () => 'Maks 6 MB'], ['pack', 'layers', 'Paket Proyek (.ml)', () => 'dengan media asli'], ['drive', 'export', 'Google Drive', () => 'Simpan ke Drive'],
+  const OPTS = [['video', 'video', 'Video MP4', () => dims().join('×') + ' • ' + FPS() + ' fps' + (st.alpha ? (st.alpha === 1 ? ' • WebM transparan + audio' : ' • WebM transparan tanpa audio') : '')], ['pack', 'layers', 'Paket Proyek', () => 'Buat link berbagi atau simpan .ml'], ['drive', 'export', 'Google Drive', () => 'Simpan ke Drive'],
     ['xml', 'export', 'XML Alight Motion (.xml)', () => 'layer, efek & keyframe, sinkron mode AM'],
     ['cloudrender', 'export', 'Export via Cloud', () => 'Render video di server', true], ['cloud', 'export', 'Unggah ke Cloud', () => 'Amankan proyek', true],
     ['png', 'image', 'Frame Saat Ini sebagai PNG', null], ['jpg', 'image', 'Frame Saat Ini sebagai JPG', null], ['seq', 'image', 'Urutan Gambar', () => 'PNG ' + FPS() + ' fps (ZIP)'], ['gif', 'image', 'GIF', () => 'animasi, maks 10 dtk']];
@@ -73,15 +73,14 @@ ML.exportScreen = A => {
   }
   const vopts = () => ({ w: dims()[0], h: dims()[1], fps: FPS(), alpha: !!st.alpha, audio: st.alpha === 1 });
   async function go() {
-    const k = st.opt; if (!dur() && !['pack', 'drive', 'link', 'xml'].includes(k)) { ML.toast('Proyek masih kosong'); return; }
+    const k = st.opt; if (!dur() && !['pack', 'drive', 'xml'].includes(k)) { ML.toast('Proyek masih kosong'); return; }
     if (k === 'video') { close(); A.exportVideo(vopts()); return; }
     await A.save(true);
-    if (k === 'link') { close(); ML.share.export(proj); return; }
+    if (k === 'pack') { close(); ML.linkml.packSheet(proj, async () => { try { ML.toast('Menyiapkan file .ml…'); await save(await ML.buildML(proj), 'ml', 'application/octet-stream'); } catch (e) { ML.toast('Gagal ekspor: ' + e.message, 4500); } }); return; }
     if (k === 'drive') { close(); ML.gdrive.export(proj); return; }
     if (k === 'xml') { close(); ML.amExportUi(proj); return; }
     try {
-      if (k === 'pack') { ML.toast('Menyiapkan file .ml…'); await save(await ML.buildML(proj), 'ml', 'application/octet-stream'); }
-      else if (k === 'png' || k === 'jpg') { const [w, hh] = dims(), cv = frame(P.t, w, hh, k === 'jpg'); await save(await blobOf(cv, k === 'png' ? 'image/png' : 'image/jpeg', .95), k, k === 'png' ? 'image/png' : 'image/jpeg'); }
+      if (k === 'png' || k === 'jpg') { const [w, hh] = dims(), cv = frame(P.t, w, hh, k === 'jpg'); await save(await blobOf(cv, k === 'png' ? 'image/png' : 'image/jpeg', .95), k, k === 'png' ? 'image/png' : 'image/jpeg'); }
       else await frames(k);
     } catch (e) { ML.toast('Gagal ekspor: ' + e.message, 4500); }
   }

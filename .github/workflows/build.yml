@@ -45,7 +45,7 @@ jobs:
         run: | # tiap varian membawa labelnya sendiri (dipakai notifikasi update); tidak ada kode native
           for p in universal:universal bit64:64bit bit32:32bit lollipop:lollipop; do
             f=${p%:*}; v=${p#*:}
-            cp android/app/build/outputs/apk/$f/release/app-$f-release.apk MotionLyn-0.5.46-beta-$v.apk
+            cp android/app/build/outputs/apk/$f/release/app-$f-release.apk MotionLyn-0.5.47-beta-$v.apk
           done
 
       - uses: actions/upload-artifact@v4
@@ -56,7 +56,7 @@ jobs:
       - name: Publikasikan ke Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.5.46-beta
-          name: MotionLyn 0.5.46 beta
+          tag_name: v0.5.47-beta
+          name: MotionLyn 0.5.47 beta
           prerelease: true
           files: MotionLyn-*.apk

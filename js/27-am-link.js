@@ -289,8 +289,9 @@ ML.amLink = {
     const ghTxt = () => ML.amGh && ML.amGh.ready() ? 'Server GitHub: aktif' : 'Server GitHub: belum diatur';
     const ghBtn = h('button', { class: 'btn ghost', text: ghTxt(), onclick: () => { close(); ML.amGh.settings(() => ML.amLink.open()); } });
     b.append(h('p', { class: 'dlg-text', text: 'Tempel link bagikan AM. Isi paket (XML + media) langsung diimpor; tinggal ganti media lewat Editor Template.' }), inp,
-      h('div', { class: 'btn-row' }, ghBtn, hubBtn, h('button', { class: 'btn primary', text: 'Impor', onclick: () => { const v = inp.value.trim(); if (!v) return; close(); run(v); } })));
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = inp.value.trim(); if (v) { close(); run(v); } } });
+      h('div', { class: 'btn-row' }, ghBtn, hubBtn, h('button', { class: 'btn primary', text: 'Impor', onclick: () => { const v = inp.value.trim(); if (!v) return; close(); go(v); } })));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { const v = inp.value.trim(); if (v) { close(); go(v); } } });
+    function go(v) { const ml = ML.linkml && ML.linkml.parse(v); if (ml) ML.linkml.run(ml); else run(v); } // link ML yang ditempel di sini tetap jalan
     setTimeout(() => inp.focus(), 250);
   })
 };

@@ -6,6 +6,8 @@ import android.webkit.WebResourceResponse;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -106,6 +108,60 @@ public final class MocNet {
         }
     }
 
+    // ---------- unggah paket proyek (Link ML, js/43-linkml.js) ----------
+    private static final String PROJECT_URL = "https://" + API_HOST + "/functions/v1/mochilyn-api/v1/mlproyek";
+    private static volatile HttpURLConnection projectConn;
+    private static volatile boolean projectStop;
+
+    interface Progress { void at(int percent); }
+
+    static void cancelProject() {
+        projectStop = true;
+        final HttpURLConnection c = projectConn;
+        if (c != null) new Thread(c::disconnect).start(); // disconnect tidak boleh di thread UI
+    }
+
+    /** Multipart field "file", dialirkan dari file sementara. Kunci hanya dikirim ke alamat tetap ini, tanpa redirect. */
+    static Reply uploadProject(File file, String name, String key, Progress progress) {
+        projectStop = false;
+        try {
+            HttpURLConnection c = open(new URL(PROJECT_URL));
+            projectConn = c;
+            String b = "----MotionLyn" + System.currentTimeMillis();
+            String safeName = name == null ? "proyek.mlproj" : name.replaceAll("[^A-Za-z0-9._ -]", "_");
+            byte[] head = ("--" + b + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + safeName
+                    + "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes("UTF-8");
+            byte[] tail = ("\r\n--" + b + "--\r\n").getBytes("UTF-8");
+            long size = file.length(), sent = 0, total = head.length + size + tail.length;
+            if (total > Integer.MAX_VALUE) return new Reply(413, new byte[0]);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setReadTimeout(180000);
+            c.setRequestProperty("X-API-Key", key == null ? "" : key);
+            c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + b);
+            c.setFixedLengthStreamingMode((int) total);
+            int last = -1;
+            try (OutputStream os = c.getOutputStream(); InputStream in = new FileInputStream(file)) {
+                os.write(head);
+                byte[] buf = new byte[32768];
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    if (projectStop) return new Reply(0, new byte[0]);
+                    os.write(buf, 0, n);
+                    sent += n;
+                    int pct = (int) (sent * 100 / Math.max(1, size));
+                    if (pct != last) { last = pct; progress.at(pct); }
+                }
+                os.write(tail);
+            }
+            return read(c);
+        } catch (Exception e) {
+            return new Reply(0, new byte[0]);
+        } finally {
+            projectConn = null;
+        }
+    }
+
     public static boolean matches(Uri u) {
         String p = u.getPath();
         return p != null && p.startsWith(PATH);
@@ -124,7 +180,7 @@ public final class MocNet {
             if (!allowed(url)) return err(403);
             HttpURLConnection c = open(url);
             int code = c.getResponseCode();
-            if (code != 200) return err(502);
+            if (code != 200) return err(code >= 400 && code < 600 ? code : 502); // teruskan 404 dll.
             String ct = c.getContentType();
             String mime = ct == null || ct.isEmpty() ? "application/octet-stream" : ct.split(";")[0].trim();
             Map<String, String> h = new HashMap<>();

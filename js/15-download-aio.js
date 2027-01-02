@@ -293,41 +293,4 @@ ML.track3d = (E, L) => {
 };
 
 /* Berbagi proyek via link/kode (online): file .ml diunggah ke penyimpanan halaman, kode disimpan di db bersama. Maks 6 MB. */
-ML.share = (() => {
-  const MAX = 6 * 1048576, ART = 'https://claude.ai/artifact/JS8pY6pDiVW5kYtyENB9hk', mb = n => (n / 1048576).toFixed(1);
-  const caps = async () => { try { const c = window.claude; if (!c || !c.use) return null; const [A, D] = await Promise.all([c.use('assets'), c.use('db')]); return D ? { A, D } : null; } catch (e) { return null; } };
-  const rnd = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-  const NEED = 'Butuh internet, versi online MotionLyn (claude.ai), dan login';
-  async function send(p) {
-    const c = await caps(); if (!c) throw new Error(NEED);
-    if (!c.A) throw new Error('Akun ini belum boleh mengunggah (butuh akses Contributor ke halaman MotionLyn)');
-    const blob = await ML.buildML(p); if (blob.size > MAX) throw new Error('Proyek ' + mb(blob.size) + ' MB, melebihi batas 6 MB');
-    const up = await c.A.upload(new Blob([ML.glbB64(await blob.arrayBuffer())], { type: 'text/plain' })), k = rnd();
-    await c.D.doc('shares/' + k).set({ aid: up.id, name: p.name, size: blob.size, at: Date.now() });
-    return k;
-  }
-  async function recv(input) {
-    const c = await caps(); if (!c) throw new Error(NEED);
-    const mm = String(input).match(/share=([A-Z0-9]{8})/i) || String(input).match(/\b([A-Z0-9]{8})\b/i); if (!mm) throw new Error('Kode tidak valid');
-    const sn = await c.D.doc('shares/' + mm[1].toUpperCase()).get(); if (!sn.exists) throw new Error('Kode tidak ditemukan');
-    const r = await fetch('/_blob/' + sn.data().aid); if (!r.ok) throw new Error('File proyek tidak bisa diunduh');
-    const bin = atob(await r.text()), u = new Uint8Array(bin.length); for (let i = 0; i < u.length; i++) u[i] = bin.charCodeAt(i);
-    if (u.length > MAX) throw new Error('Proyek melebihi batas 6 MB'); return new Blob([u]);
-  }
-  return {
-    export: async p => {
-      ML.toast('Mengunggah proyek…', 8000);
-      try {
-        const k = await send(p), link = ART + '#share=' + k; let cp = false; try { await navigator.clipboard.writeText(link); cp = true; } catch (e) { /* abaikan */ }
-        await ML.dialog({ title: 'Proyek dibagikan', text: 'Kode: ' + k + ' · Link: ' + link + (cp ? ' (sudah disalin)' : '') + ' · Penerima buka halaman MotionLyn, login, lalu Impor → Dari link, tempel kode.', ok: 'OK' });
-      } catch (e) { ML.toast('Gagal membagikan: ' + e.message, 4500); }
-    },
-    import: async () => {
-      const v = await ML.dialog({ title: 'Impor dari link/kode', text: 'Tempel link/kode MotionLyn (8 karakter) atau link bagikan Alight Motion', input: true, value: '', ok: 'Impor' }); if (!v) return;
-      if (ML.amLink && ML.amLink.isLink(v)) return ML.amLink.run(v);
-      ML.toast('Mengunduh proyek…', 6000);
-      try { const id = await ML.importML(await recv(v)); await ML.home.show(); ML.toast('Proyek diimpor'); ML.openEditor(id); }
-      catch (e) { ML.toast('Gagal impor: ' + e.message, 4500); }
-    }
-  };
-})();
+/* Bagikan & impor lewat link: js/43-linkml.js (Link ML). */
